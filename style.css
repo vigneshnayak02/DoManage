@@ -4868,3 +4868,247 @@ body.theme-transition, body.theme-transition *, body.theme-transition *::before,
     .designer-controls-wrap { border-right: none; border-bottom: 1px solid var(--border); overflow-y: visible; }
     .designer-preview-pane { min-height: 60vh; }
 }
+
+/* ─── Top Header — Thin/Narrow Phones (≤768px / ≤480px / ≤380px) ───
+   Scoped to #top-header only: module .header-actions rules (width:100%,
+   flex-wrap) must not leak into the top header and push it wider than
+   the viewport. Search flexes; icon buttons keep a fixed small size. */
+@media (max-width: 768px) {
+    #top-header > div:first-of-type {
+        flex: 0 0 auto;
+        min-width: 0;
+    }
+    #top-header .header-actions {
+        width: auto;
+        flex-wrap: nowrap;
+        justify-content: flex-end;
+        flex: 1 1 auto;
+        min-width: 0;
+        gap: 0.5rem !important;
+    }
+    #top-header .global-search-container {
+        flex: 1 1 auto;
+        min-width: 0 !important;
+        max-width: none;
+    }
+    #top-header .global-search-container input {
+        width: 100% !important;
+        min-width: 0;
+    }
+    #top-header #hamburger-btn,
+    #top-header .theme-toggle-btn,
+    #top-header .notification-bell {
+        flex: 0 0 auto;
+    }
+}
+
+@media (max-width: 480px) {
+    #top-header {
+        padding: 0 0.625rem;
+        gap: 0.375rem;
+    }
+    #top-header > div:first-of-type {
+        gap: 0.375rem !important; /* overrides the inline gap on this div */
+    }
+    #top-header #hamburger-btn {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        margin-right: 0;
+        font-size: 1.05rem;
+        align-items: center;
+        justify-content: center;
+    }
+    #top-header .view-icon {
+        width: 32px;
+        height: 32px;
+    }
+    #top-header .header-actions {
+        gap: 0.375rem !important;
+    }
+    #top-header .global-search-container input {
+        font-size: 0.8rem;
+        padding-left: 1.9rem !important;
+    }
+    #top-header .global-search-icon {
+        left: 8px !important;
+    }
+    #top-header .theme-toggle-btn {
+        width: 32px;
+        height: 32px;
+    }
+    #top-header .notification-bell {
+        padding: 0.35rem !important; /* overrides the inline padding */
+    }
+}
+
+@media (max-width: 380px) {
+    #top-header {
+        padding: 0 0.5rem;
+    }
+    /* Free the width for search on very thin screens (title is already hidden ≤768px) */
+    #top-header .view-icon {
+        display: none;
+    }
+    #top-header .global-search-container input {
+        font-size: 0.75rem;
+    }
+    #top-header .global-search-container input::placeholder {
+        font-size: 0.72rem;
+    }
+}
+
+/* ─── Sale/Purchase Invoice Viewer (invoice + attachment, page-by-page) ─── */
+.doc-viewer-modal {
+    padding: 1rem;
+}
+
+.doc-viewer-box {
+    max-width: 1040px;
+}
+
+.doc-viewer-head {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.doc-viewer-actions {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.doc-viewer-page-label {
+    align-self: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    padding: 0 0.25rem;
+}
+
+/* Vertical page-by-page scrolling through the stacked pages */
+.doc-viewer-body {
+    position: relative;
+    padding: 1.25rem 1rem;
+    scroll-snap-type: y proximity;
+    scroll-behavior: smooth;
+}
+
+.doc-viewer-page {
+    max-width: 820px;
+    margin: 0 auto 1.75rem;
+    scroll-snap-align: start;
+}
+
+.doc-viewer-page:last-child {
+    margin-bottom: 0;
+}
+
+.doc-viewer-page-head {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-secondary, var(--app-text-secondary));
+    margin-bottom: 0.6rem;
+}
+
+.doc-viewer-sheet-host {
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+    border-radius: var(--radius);
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.doc-viewer-attach-frame {
+    width: 100%;
+    height: 74vh;
+    min-height: 440px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: #fff;
+    box-shadow: var(--shadow-lg);
+    display: block;
+}
+
+.doc-viewer-attach-img {
+    width: 100%;
+    height: auto;
+    display: block;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-lg);
+}
+
+.doc-viewer-attach-fallback {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    text-align: center;
+}
+
+@media (max-width: 768px) {
+    .doc-viewer-modal {
+        padding: 0.5rem;
+    }
+    .doc-viewer-box {
+        width: 100%;
+        max-width: 100%;
+        max-height: 96vh;
+    }
+    .doc-viewer-body {
+        padding: 0.85rem 0.6rem;
+    }
+    .doc-viewer-page {
+        margin-bottom: 1.1rem;
+    }
+    .doc-viewer-attach-frame {
+        height: 68vh;
+        min-height: 340px;
+    }
+    .doc-viewer-actions .template-preview-btn {
+        padding: 0.45rem 0.65rem;
+        font-size: 0.78rem;
+    }
+}
+
+/* Expense form — multiple expense lines table */
+.exp-lines-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+}
+.exp-lines-table th {
+    text-align: left;
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    padding: 0.35rem 0.4rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+}
+.exp-lines-table td {
+    padding: 0.3rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+.exp-lines-table input,
+.exp-lines-table select {
+    width: 100%;
+    min-width: 92px;
+    padding: 0.35rem 0.4rem;
+    font-size: 0.82rem;
+}
+.exp-lines-table .exp-line-desc { min-width: 170px; }
+.exp-lines-table .exp-line-amount { min-width: 90px; text-align: right; }
+
+/* Reports: Expense Debit Vouchers grid */
+.report-vouchers-grid { display: grid; gap: 16px; margin-top: 1rem; }
+.report-voucher-cell { border: 1px solid #e2e8f0; background: #fff; overflow: hidden; }
+.report-voucher-sheetwrap { overflow: hidden; display: flex; justify-content: flex-start; background: #fff; }
+.report-voucher-sheetwrap > * { flex: 0 0 auto; }
+.report-vouchers-empty { padding: 2rem; text-align: center; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 8px; margin-top: 1rem; }
+@media (max-width: 768px) {
+    .report-vouchers-grid { grid-template-columns: 1fr !important; }
+}

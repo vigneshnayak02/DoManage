@@ -299,6 +299,10 @@ async function loadAppState() {
         } catch (_) {
             state.documentNumberSettings = {};
         }
+        // Load document template settings so the selected template design
+        // applies to generated invoices from startup (not only after
+        // opening Settings → Template in this session)
+        await loadTemplateSettings();
         // Seed defaults for every supported module (only once)
         await seedDocumentNumberDefaults();
 
@@ -1959,36 +1963,88 @@ window.handlePurchaseTermsTemplateChange = () => {
     }
 };
 
-window.openAddCategoryModal = () => {
-    const content = `
-        <form id="add-category-form">
-            <div class="form-group"><label>Category Name</label><input type="text" id="new-cat-name" required></div>
-            <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1rem;">
-                <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
-                <button type="submit" class="btn-primary" style="width: auto;">Add Category</button>
-            </div>
-        </form>
-    `;
-    // We need a way to open a second modal or replace content. 
-    // Since our closeModal closes everything, we'll just replace the content for now or use a prompt.
-    // For simplicity, let's just use a prompt for now and update the state.
-    const name = prompt('Enter new category name:');
-    if (name && !state.expenseCategories.includes(name)) {
-        db.categories.put({ _id: name, name }).then(() => {
-            state.expenseCategories.push(name);
-            showToast('Category added');
-            // Re-open/Refresh Expense Modal? 
-            // Better to just update the select if it's open
-            const select = document.getElementById('exp-cat');
-            if (select) {
-                const opt = document.createElement('option');
-                opt.value = name;
-                opt.textContent = name;
-                select.appendChild(opt);
-                select.value = name;
-            }
-        });
+// Rebuilds every expense-category dropdown (add/edit form header selects,
+// the expenses filter, and all expense-line selects) from
+// state.expenseCategories, preserving each select's current value, and
+// syncs the ModernDropdown widgets. Optionally selects the new category
+// in the main form select.
+function refreshExpenseCategorySelects(selectInMain) {
+    const cats = state.expenseCategories || [];
+    const syncSel = (sel, { keepFirstEmpty = false, keepAllLabel = false } = {}) => {
+        const prevValue = sel.value;
+        const firstOpt = keepFirstEmpty
+            ? '<option value="">- Select -</option>'
+            : (keepAllLabel ? '<option value="All">All Categories</option>' : '');
+        sel.innerHTML = firstOpt + cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        if (prevValue && Array.from(sel.options).some(o => o.value === prevValue)) sel.value = prevValue;
+        if (window.ModernDropdown && window.ModernDropdown.sync) { try { window.ModernDropdown.sync(sel); } catch (e) {} }
+    };
+    const mainSel = document.getElementById('exp-cat') || document.getElementById('edit-exp-cat');
+    document.querySelectorAll('#exp-cat, #edit-exp-cat').forEach(sel => syncSel(sel));
+    const filterSel = document.getElementById('exp-category-filter');
+    if (filterSel) {
+        const prev = filterSel.value || 'All';
+        syncSel(filterSel, { keepAllLabel: true });
+        filterSel.value = Array.from(filterSel.options).some(o => o.value === prev) ? prev : 'All';
+        if (window.ModernDropdown && window.ModernDropdown.sync) { try { window.ModernDropdown.sync(filterSel); } catch (e) {} }
     }
+    document.querySelectorAll('select.exp-line-cat').forEach(sel => syncSel(sel, { keepFirstEmpty: true }));
+    if (mainSel && selectInMain) {
+        mainSel.value = selectInMain;
+        if (window.ModernDropdown && window.ModernDropdown.sync) { try { window.ModernDropdown.sync(mainSel); } catch (e) {} }
+    }
+}
+
+window.openAddCategoryModal = () => {
+    const existing = document.getElementById('add-category-overlay');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'add-category-overlay';
+    overlay.style.cssText = 'position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,0.55); display: flex; align-items: center; justify-content: center; padding: 1rem;';
+    overlay.innerHTML = `
+        <div style="background: var(--surface); border-radius: var(--radius); padding: 1.25rem; width: min(380px, 92vw); box-shadow: var(--shadow-xl);">
+            <h3 style="margin: 0 0 1rem; font-size: 1rem;">Add Category</h3>
+            <div class="form-group"><label>Category Name</label><input type="text" id="new-cat-name" placeholder="e.g. Travel"></div>
+            <div style="display: flex; gap: 1rem; justify-content: flex-end; margin-top: 1rem;">
+                <button type="button" class="btn-secondary" id="add-cat-cancel">Cancel</button>
+                <button type="button" class="btn-primary" style="width: auto;" id="add-cat-save">Add Category</button>
+            </div>
+        </div>`;
+    document.body.appendChild(overlay);
+    const input = overlay.querySelector('#new-cat-name');
+    input.focus();
+    const close = () => overlay.remove();
+    overlay.querySelector('#add-cat-cancel').onclick = close;
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    const save = async () => {
+        const name = input.value.trim();
+        if (!name) { showToast('Please enter a category name', 'error'); return; }
+        try {
+            const existingCat = state.expenseCategories.find(c => c.toLowerCase() === name.toLowerCase());
+            const finalName = existingCat || name;
+            if (!existingCat) {
+                let catDoc = null;
+                try { catDoc = await db.categories.get(finalName); } catch (e) { if (e.status !== 404) throw e; }
+                if (catDoc) {
+                    await db.categories.put({ ...catDoc, name: finalName });
+                } else {
+                    await db.categories.put({ _id: finalName, name: finalName });
+                }
+                state.expenseCategories.push(finalName);
+            }
+            refreshExpenseCategorySelects(finalName);
+            showToast(existingCat ? 'Category already exists' : 'Category added');
+            close();
+        } catch (err) {
+            console.error('Failed to add category:', err);
+            showToast('Failed to add category', 'error');
+        }
+    };
+    overlay.querySelector('#add-cat-save').onclick = save;
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); save(); }
+        if (e.key === 'Escape') close();
+    });
 };
 
 function setupEventListeners() {
@@ -2226,6 +2282,114 @@ window.closeModal = () => {
     document.getElementById('modal-overlay').classList.add('hidden');
     if (window.ModernDropdown && window.ModernDropdown.close) {
         window.ModernDropdown.close();
+    }
+};
+
+// ─── Download App (install on desktop / mobile / tablet) ───
+const APP_PACKAGE_FILES = ['index.html', 'app.js', 'style.css', 'modern-dropdown.js', 'branched-menu.js', 'branched-menu.css', 'config.js', 'manifest.webmanifest', 'service-worker.js', 'icon-192.png', 'icon-512.png', 'start-server.bat'];
+
+function isStandaloneApp() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+window.downloadApp = async () => {
+    if (isStandaloneApp()) {
+        showToast('Manager.io app is already installed on this device');
+        return;
+    }
+    const deferredPrompt = window.__pwaInstallPrompt;
+    if (deferredPrompt) {
+        try {
+            deferredPrompt.prompt();
+            const choice = await deferredPrompt.userChoice;
+            window.__pwaInstallPrompt = null;
+            if (choice && choice.outcome === 'accepted') {
+                showToast('Manager.io is being installed on this device');
+                return;
+            }
+        } catch (e) { /* fall through to the help modal */ }
+    }
+    openDownloadAppModal();
+};
+
+function openDownloadAppModal() {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isAndroid = /Android/.test(ua);
+    let installSteps;
+    if (isIOS) {
+        installSteps = '<ol style="margin:0.5rem 0 0 1.25rem;line-height:1.7;">' +
+            '<li>Tap the <strong>Share</strong> button in Safari.</li>' +
+            '<li>Choose <strong>Add to Home Screen</strong>.</li>' +
+            '<li>Tap <strong>Add</strong> — Manager.io appears on your home screen like a native app.</li></ol>';
+    } else if (isAndroid) {
+        installSteps = '<ol style="margin:0.5rem 0 0 1.25rem;line-height:1.7;">' +
+            '<li>Open the browser menu (<strong>⋮</strong>) at the top-right.</li>' +
+            '<li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li>' +
+            '<li>Confirm — Manager.io is added to your home screen and app drawer.</li></ol>';
+    } else {
+        installSteps = '<ol style="margin:0.5rem 0 0 1.25rem;line-height:1.7;">' +
+            '<li>Open the browser menu (<strong>⋮</strong>) at the top-right of Chrome / Edge.</li>' +
+            '<li>Choose <strong>Install Manager.io</strong> (under “Save and share” in newer versions).</li>' +
+            '<li>Confirm — Manager.io opens in its own window and gets a desktop shortcut, like a desktop app. It also keeps working offline.</li></ol>';
+    }
+    openModal('Download App — Manager.io', `
+        <div style="line-height:1.6;">
+            <p style="margin:0 0 0.75rem;">Install Manager.io on this <strong>${isIOS ? 'iPhone / iPad' : isAndroid ? 'Android phone / tablet' : 'computer'}</strong> and use it like a regular app — full screen, from your home screen or desktop, even offline.</p>
+            ${installSteps}
+            <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0;">
+            <p style="margin:0 0 0.75rem;">No install button in your browser (e.g. Firefox, or opening from a file)? Download the standalone app package instead — unzip it anywhere, run <strong>start-server.bat</strong> on a computer (or serve the folder with any static host), then open it in your browser and install from there.</p>
+            <div style="display:flex;gap:1rem;justify-content:flex-end;margin-top:1rem;">
+                <button type="button" class="btn-secondary" onclick="closeModal()">Close</button>
+                <button type="button" class="btn-primary" style="width:auto;" onclick="downloadAppPackage()"><i class="fas fa-download"></i> Download App Package (.zip)</button>
+            </div>
+        </div>`);
+}
+
+window.downloadAppPackage = async () => {
+    if (!window.JSZip) { showToast('Download library not loaded — please try again', 'error'); return; }
+    const zip = new JSZip();
+    let added = 0;
+    for (const name of APP_PACKAGE_FILES) {
+        try {
+            const res = await fetch(name, { cache: 'no-store' });
+            if (res.ok) { zip.file(name, await res.blob()); added++; }
+        } catch (e) { /* missing/unreachable file — skip it */ }
+    }
+    if (!added) {
+        showToast('Could not prepare the app package from this page. Open Manager.io through the local server (start-server.bat) and try again.', 'error');
+        return;
+    }
+    zip.file('INSTALL.txt',
+        'Manager.io - Business Management System\r\n' +
+        '=======================================\r\n\r\n' +
+        'DESKTOP (Windows / Mac / Linux)\r\n' +
+        '1. Unzip this package anywhere on your computer.\r\n' +
+        '2. Run start-server.bat (Windows) — or serve the folder with any static host.\r\n' +
+        '3. Open http://localhost:8000 in Chrome or Edge.\r\n' +
+        '4. Click "Download App" in the left menu -> Install Manager.io.\r\n' +
+        '   It then opens in its own window with a desktop shortcut, like a desktop app.\r\n\r\n' +
+        'ANDROID PHONE / TABLET\r\n' +
+        'Serve this folder (same start-server.bat method, or any static host) and open\n' +
+        'the page in Chrome, then use the browser menu -> "Install app".\r\n\r\n' +
+        'iPHONE / iPAD\r\n' +
+        'Serve this folder and open the page in Safari, then Share -> "Add to Home Screen".\r\n\r\n' +
+        'Note: your business data is stored locally in this browser (IndexedDB).\r\n' +
+        'Installing the app does not move data between browsers or devices.\r\n');
+    try {
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Manager-io-App.zip';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast('App package downloaded');
+    } catch (e) {
+        console.error('App package download failed:', e);
+        showToast('Failed to prepare app package', 'error');
     }
 };
 
@@ -2865,6 +3029,7 @@ function renderSales(data) {
                 <span class="status-pill status-${status.toLowerCase()}">${status}</span>
             </td>
             <td data-label="Actions" class="row-actions">
+                <button class="action-btn" onclick="openInvoiceViewer('sales','${sale.id}')" title="View Invoice${sale.attachment ? ' & Attachment' : ''}"><i class="fas fa-eye"></i></button>
                 ${sale.attachment ? `<button class="action-btn" onclick="viewSaleAttachment('${sale.id}')" title="View Document"><i class="fas fa-paperclip"></i></button>` : ''}
                 <button class="action-btn" onclick="viewSale('${sale.id}')" title="View/Print PDF Invoice"><i class="fas fa-file-pdf"></i></button>
                 <button class="action-btn" onclick="exportSaleToWord('${sale.id}')" title="Export to Word (.docx)" style="color: #2563eb;"><i class="fas fa-file-word"></i></button>
@@ -3566,6 +3731,7 @@ function renderPurchases(data) {
                 <span class="status-pill status-${status.toLowerCase()}">${status}</span>
             </td>
             <td data-label="Actions" class="row-actions">
+                <button class="action-btn" onclick="openInvoiceViewer('purchase','${pur.id}')" title="View Bill${pur.attachment ? ' & Attachment' : ''}"><i class="fas fa-eye"></i></button>
                 ${pur.attachment ? `<button class="action-btn" onclick="viewPurchaseAttachment('${pur.id}')" title="View Document"><i class="fas fa-paperclip"></i></button>` : ''}
                 <button class="action-btn" onclick="viewPurchase('${pur.id}')" title="View/Print PDF Bill"><i class="fas fa-file-pdf"></i></button>
                 <button class="action-btn" onclick="exportPurchaseToWord('${pur.id}')" title="Export to Word (.docx)" style="color: #2563eb;"><i class="fas fa-file-word"></i></button>
@@ -6103,7 +6269,7 @@ function renderExpenses(data) {
                 <button class="action-btn" onclick="openEditExpenseModal('${e.id}')" title="Edit Expense"><i class="fas fa-edit"></i></button>
                 ${e.attachment ? `<button class="action-btn" onclick="viewExpenseAttachment('${e.id}')" title="View Receipt"><i class="fas fa-file"></i></button>` : ''}
                 <button class="action-btn" onclick="generateExpenseReceipt('${e.id}')" title="Generate Receipt PDF"><i class="fas fa-receipt"></i></button>
-                <button class="action-btn" onclick="generateExpenseDebitVoucher('${e.id}')" title="Generate Debit Voucher"><i class="fas fa-file-invoice-dollar"></i></button>
+                <button class="action-btn" onclick="openExpenseVoucherViewer('${e.id}')" title="View Voucher${e.attachment ? ' & Attachment' : ''}"><i class="fas fa-eye"></i></button>
                 <button class="action-btn" onclick="deleteExpense('${e.id}')" title="Delete Expense"><i class="fas fa-trash"></i></button>
             </td>
         </tr>
@@ -6615,14 +6781,41 @@ const TEMPLATE_DESIGNS = {
         previewIcon: 'fa-calculator',
         previewColor: '#f59e0b'
     },
-    dc_traditional_voucher: {
-        id: 'dc_traditional_voucher',
-        name: 'Digital Consortium Traditional Debit Voucher',
-        description: 'Reproduces the DIGITAL CONSORTIUM Debit Voucher reference design with cream background, rounded dark grey border, navy heading, Rs./Ps. columns, and signature sections.',
+    expense_voucher_vertical: {
+        id: 'expense_voucher_vertical',
+        name: 'Professional Expense Debit Voucher (Vertical)',
+        description: 'Professional expense debit voucher in A4 portrait (vertical) with a clean structured layout, particulars and amount table, amount in words, and signature sections. Fully customizable.',
         category: 'voucher',
-        compatibleTypes: ['expense_voucher', 'payment_voucher'],
+        compatibleTypes: ['expense_voucher'],
         previewIcon: 'fa-receipt',
-        previewColor: '#8b5cf6'
+        previewColor: '#1d4ed8'
+    },
+    expense_voucher_horizontal: {
+        id: 'expense_voucher_horizontal',
+        name: 'Professional Expense Debit Voucher (Horizontal)',
+        description: 'Professional expense debit voucher in A4 landscape (horizontal) wide layout with a spread-out header, particulars and amount table, amount in words, and signature sections. Fully customizable.',
+        category: 'voucher',
+        compatibleTypes: ['expense_voucher'],
+        previewIcon: 'fa-receipt',
+        previewColor: '#0f766e'
+    },
+    payment_voucher_vertical: {
+        id: 'payment_voucher_vertical',
+        name: 'Professional Payment Voucher (Vertical)',
+        description: 'Professional payment voucher in A4 portrait (vertical) with a polished structured layout, particulars and amount table, amount in words, and signature sections. Fully customizable.',
+        category: 'voucher',
+        compatibleTypes: ['payment_voucher'],
+        previewIcon: 'fa-money-bill',
+        previewColor: '#6d28d9'
+    },
+    payment_voucher_horizontal: {
+        id: 'payment_voucher_horizontal',
+        name: 'Professional Payment Voucher (Horizontal)',
+        description: 'Professional payment voucher in A4 landscape (horizontal) wide layout with a spread-out header, particulars and amount table, amount in words, and signature sections. Fully customizable.',
+        category: 'voucher',
+        compatibleTypes: ['payment_voucher'],
+        previewIcon: 'fa-money-bill',
+        previewColor: '#047857'
     }
 };
 
@@ -6641,15 +6834,30 @@ const DOC_FONT_STACKS = {
     'Courier New': "'Courier New',Courier,monospace",
     'Verdana': "Verdana,Geneva,sans-serif",
     'Tahoma': "Tahoma,Geneva,sans-serif",
-    'Trebuchet MS': "'Trebuchet MS','Segoe UI',sans-serif"
+    'Trebuchet MS': "'Trebuchet MS','Segoe UI',sans-serif",
+    'Segoe UI': "'Segoe UI','Segoe UI Variable',Inter,Arial,sans-serif",
+    'Calibri': "Calibri,'Segoe UI',Arial,sans-serif",
+    'Cambria': "Cambria,'Palatino Linotype',Georgia,serif",
+    'Consolas': "Consolas,'Courier New',monospace",
+    'Palatino Linotype': "'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif",
+    'Poppins': "'Poppins',Inter,'Segoe UI',Arial,sans-serif",
+    'Roboto': "'Roboto',Arial,'Segoe UI',sans-serif",
+    'Open Sans': "'Open Sans',Inter,Arial,sans-serif",
+    'Lato': "'Lato',Inter,Arial,sans-serif",
+    'Montserrat': "'Montserrat',Inter,Arial,sans-serif",
+    'Playfair Display': "'Playfair Display',Georgia,'Times New Roman',serif",
+    'Merriweather': "'Merriweather',Georgia,'Times New Roman',serif",
+    'EB Garamond': "'EB Garamond',Georgia,'Times New Roman',serif",
+    'Roboto Mono': "'Roboto Mono',Consolas,'Courier New',monospace"
 };
 
 const BASE_TEMPLATE_DESIGN = {
     colors: { pageBg: '#ffffff', headerBg: '#f8fafc', sectionBg: '#e2e8f0', text: '#1e293b', muted: '#475569', title: '#0f172a', accent: '#334155', border: '#94a3b8', tableHeaderBg: '#f1f5f9', tableHeaderText: '#334155', totalBg: '#ffffff', totalText: '#0f172a', altRowBg: '#f8fafc' },
     fonts: { family: 'Inter', bodySize: 9, titleSize: 15, companySize: 15, tableSize: 8.5, headerSize: 8, titleWeight: 700, companyWeight: 800, headerWeight: 700 },
     borders: { style: 'solid', width: 1, radius: 4 },
-    layout: { pageMarginMm: 8, contentPadding: 0, sectionPadding: 12, lineHeight: 1.4, titleAlign: 'center', headerAlign: 'right', tableAlign: 'center', cellPadY: 7, cellPadX: 5 },
-    table: { headerAlign: 'center', descWidth: 0, alternateRows: true },
+    layout: { pageMarginMm: 8, contentPadding: 0, sectionPadding: 12, lineHeight: 1.4, titleAlign: 'center', headerAlign: 'right', tableAlign: 'center', cellPadY: 7, cellPadX: 5, orientation: 'portrait' },
+    voucher: { showCompanyName: true, showLegalName: true, signatureSpaceMm: 8, showCashier: true, showApproved: true, showReceiver: true, detailsPosition: 'right' },
+    table: { headerAlign: 'center', descWidth: 0, alternateRows: true, serialWidth: 0, hsnWidth: 0, qtyWidth: 0, rateWidth: 0, taxWidth: 0, amountWidth: 0, particularsWidth: 0, cellLineHeight: 0, headerTransform: 'none', headings: { serial: '#', description: 'Description of Goods', hsn: 'HSN/SAC', qty: 'Qty', rate: 'Rate', cgst: 'CGST %', sgst: 'SGST %', igst: 'IGST %', amount: 'Amount' } },
     headerFooter: { showLogo: true, showBank: true, showQr: true, showSignature: true, logoHeight: 65, companyName: '', legalName: '', address: '', contact: '', website: '', docTitle: '', footerNote: '', signatureLabel: '' }
 };
 
@@ -6681,12 +6889,35 @@ const TEMPLATE_PRESET_DESIGNS = {
         borders: { width: 2, radius: 0 },
         table: { alternateRows: false }
     },
-    dc_traditional_voucher: {
-        colors: { pageBg: '#f5f5dc', headerBg: '#f5f5dc', sectionBg: '#e0e0a8', text: '#111111', muted: '#444444', title: '#1a3a5c', accent: '#1a3a5c', border: '#555555', tableHeaderBg: '#e0e0a8', tableHeaderText: '#1a3a5c', totalBg: '#f5f5dc', totalText: '#111111', altRowBg: '#f5f5dc' },
-        fonts: { family: 'Georgia', bodySize: 11, titleSize: 20, companySize: 22, tableSize: 11, headerSize: 11, titleWeight: 700, companyWeight: 700 },
-        borders: { width: 4, radius: 14 },
-        layout: { headerAlign: 'center', cellPadY: 8, cellPadX: 4 },
-        table: { headerAlign: 'left', alternateRows: false }
+    expense_voucher_vertical: {
+        colors: { pageBg: '#ffffff', headerBg: '#f8fafc', sectionBg: '#dbeafe', text: '#1e293b', muted: '#475569', title: '#0f172a', accent: '#1d4ed8', border: '#bfdbfe', tableHeaderBg: '#1d4ed8', tableHeaderText: '#ffffff', totalBg: '#eff6ff', totalText: '#1e3a8a', altRowBg: '#f8fafc' },
+        fonts: { family: 'Inter', bodySize: 10, titleSize: 18, companySize: 19, tableSize: 10, headerSize: 9.5, titleWeight: 800, companyWeight: 800, headerWeight: 700 },
+        borders: { width: 1, radius: 6 },
+        layout: { orientation: 'portrait', headerAlign: 'right', titleAlign: 'center', sectionPadding: 14, cellPadY: 8, cellPadX: 6 },
+        table: { headerAlign: 'left', alternateRows: false, particularsWidth: 72, headings: { description: 'PARTICULARS', amount: 'AMOUNT' } }
+    },
+    expense_voucher_horizontal: {
+        colors: { pageBg: '#ffffff', headerBg: '#f0fdfa', sectionBg: '#ccfbf1', text: '#134e4a', muted: '#475569', title: '#042f2e', accent: '#0f766e', border: '#99f6e4', tableHeaderBg: '#0f766e', tableHeaderText: '#ffffff', totalBg: '#f0fdfa', totalText: '#115e59', altRowBg: '#f0fdfa' },
+        fonts: { family: 'Poppins', bodySize: 10, titleSize: 17, companySize: 17, tableSize: 10, headerSize: 9.5, titleWeight: 700, companyWeight: 700, headerWeight: 600 },
+        borders: { width: 1, radius: 4 },
+        layout: { orientation: 'landscape', headerAlign: 'right', titleAlign: 'left', sectionPadding: 12, cellPadY: 7, cellPadX: 8 },
+        voucher: { signatureSpaceMm: 5 },
+        table: { headerAlign: 'left', alternateRows: true, particularsWidth: 78, headings: { description: 'PARTICULARS', amount: 'AMOUNT' } }
+    },
+    payment_voucher_vertical: {
+        colors: { pageBg: '#ffffff', headerBg: '#faf5ff', sectionBg: '#ede9fe', text: '#2e1065', muted: '#475569', title: '#2e1065', accent: '#6d28d9', border: '#ddd6fe', tableHeaderBg: '#5b21b6', tableHeaderText: '#ffffff', totalBg: '#f5f3ff', totalText: '#4c1d95', altRowBg: '#faf5ff' },
+        fonts: { family: 'Lato', bodySize: 10, titleSize: 18, companySize: 18, tableSize: 10, headerSize: 9.5, titleWeight: 800, companyWeight: 800, headerWeight: 700 },
+        borders: { width: 1.5, radius: 6 },
+        layout: { orientation: 'portrait', headerAlign: 'right', titleAlign: 'center', sectionPadding: 14, cellPadY: 8, cellPadX: 6 },
+        table: { headerAlign: 'left', alternateRows: false, particularsWidth: 72, headings: { description: 'PARTICULARS', amount: 'AMOUNT' } }
+    },
+    payment_voucher_horizontal: {
+        colors: { pageBg: '#ffffff', headerBg: '#ecfdf5', sectionBg: '#d1fae5', text: '#064e3b', muted: '#475569', title: '#022c22', accent: '#047857', border: '#a7f3d0', tableHeaderBg: '#047857', tableHeaderText: '#ffffff', totalBg: '#ecfdf5', totalText: '#065f46', altRowBg: '#f0fdf9' },
+        fonts: { family: 'Roboto', bodySize: 10, titleSize: 17, companySize: 17, tableSize: 10.5, headerSize: 9.5, titleWeight: 700, companyWeight: 700, headerWeight: 700 },
+        borders: { width: 1, radius: 8 },
+        layout: { orientation: 'landscape', headerAlign: 'right', titleAlign: 'left', sectionPadding: 12, cellPadY: 7, cellPadX: 8 },
+        voucher: { signatureSpaceMm: 5 },
+        table: { headerAlign: 'left', alternateRows: true, particularsWidth: 78, headings: { description: 'PARTICULARS', amount: 'AMOUNT' } }
     }
 };
 
@@ -6724,8 +6955,34 @@ function sanitizeDocDesign(d) {
     d.layout.cellPadY = num(d.layout.cellPadY, 2, 16, 7);
     d.layout.cellPadX = num(d.layout.cellPadX, 2, 16, 5);
     ['titleAlign', 'headerAlign', 'tableAlign'].forEach(k => { if (!['left', 'center', 'right'].includes(d.layout[k])) d.layout[k] = BASE_TEMPLATE_DESIGN.layout[k]; });
+    if (!['portrait', 'landscape'].includes(d.layout.orientation)) d.layout.orientation = 'portrait';
+    if (!d.voucher || typeof d.voucher !== 'object' || Array.isArray(d.voucher)) d.voucher = { ...BASE_TEMPLATE_DESIGN.voucher };
+    d.voucher.showLegalName = d.voucher.showLegalName !== false;
+    d.voucher.showCompanyName = d.voucher.showCompanyName !== false;
+    if (!['right', 'left'].includes(d.voucher.detailsPosition)) d.voucher.detailsPosition = 'right';
+    d.voucher.showCashier = d.voucher.showCashier !== false;
+    d.voucher.showApproved = d.voucher.showApproved !== false;
+    d.voucher.showReceiver = d.voucher.showReceiver !== false;
+    d.voucher.signatureSpaceMm = num(d.voucher.signatureSpaceMm, 0, 40, 8);
     if (!['left', 'center', 'right'].includes(d.table.headerAlign)) d.table.headerAlign = 'center';
     d.table.descWidth = num(d.table.descWidth, 0, 60, 0);
+    d.table.serialWidth = num(d.table.serialWidth, 0, 15, 0);
+    d.table.hsnWidth = num(d.table.hsnWidth, 0, 30, 0);
+    d.table.qtyWidth = num(d.table.qtyWidth, 0, 20, 0);
+    d.table.rateWidth = num(d.table.rateWidth, 0, 25, 0);
+    d.table.taxWidth = num(d.table.taxWidth, 0, 20, 0);
+    d.table.amountWidth = num(d.table.amountWidth, 0, 30, 0);
+    { const pw = parseFloat(d.table.particularsWidth); d.table.particularsWidth = (isFinite(pw) && pw > 0) ? Math.min(90, Math.max(50, pw)) : 0; }
+    d.table.cellLineHeight = num(d.table.cellLineHeight, 0, 2, 0);
+    if (!['none', 'uppercase', 'lowercase'].includes(d.table.headerTransform)) d.table.headerTransform = 'none';
+    if (!d.table.headings || typeof d.table.headings !== 'object' || Array.isArray(d.table.headings)) {
+        d.table.headings = { ...BASE_TEMPLATE_DESIGN.table.headings };
+    } else {
+        Object.keys(BASE_TEMPLATE_DESIGN.table.headings).forEach(k => {
+            const v = d.table.headings[k];
+            d.table.headings[k] = (typeof v === 'string') ? v.trim().slice(0, 60) : BASE_TEMPLATE_DESIGN.table.headings[k];
+        });
+    }
     d.table.alternateRows = d.table.alternateRows === true;
     ['showLogo', 'showBank', 'showQr', 'showSignature'].forEach(k => { d.headerFooter[k] = d.headerFooter[k] !== false; });
     d.headerFooter.logoHeight = num(d.headerFooter.logoHeight, 0, 120, 65);
@@ -6752,7 +7009,9 @@ function getCustomTemplateById(id) {
 }
 
 function defaultPresetForDocType(docType) {
-    return (docType === 'expense_voucher' || docType === 'payment_voucher') ? 'dc_traditional_voucher' : 'classic_professional';
+    if (docType === 'expense_voucher') return 'expense_voucher_vertical';
+    if (docType === 'payment_voucher') return 'payment_voucher_vertical';
+    return 'classic_professional';
 }
 
 function resolveDocTemplate(docType) {
@@ -6768,7 +7027,8 @@ function resolveDocTemplate(docType) {
     if (TEMPLATE_DESIGNS[saved.selectedTemplate]) {
         return { id: saved.selectedTemplate, basePresetId: saved.selectedTemplate, design: normalizeDocDesign(saved.design, saved.selectedTemplate), custom: null, isCustom: false };
     }
-    return { id: null, basePresetId: null, design: cloneDocDesign(BASE_TEMPLATE_DESIGN), custom: null, isCustom: false };
+    const fbPreset = defaultPresetForDocType(docType);
+    return { id: fbPreset, basePresetId: fbPreset, design: getPresetDesign(fbPreset), custom: null, isCustom: false };
 }
 
 function getTemplateMeta(id) {
@@ -6795,9 +7055,19 @@ function effectiveDesignForMeta(meta, docType) {
     return cloneDocDesign(meta.design);
 }
 
+function isVoucherPreset(presetId) {
+    // Includes the legacy removed preset id so previously saved custom
+    // templates based on it keep rendering as vouchers.
+    return ['expense_voucher_vertical', 'expense_voucher_horizontal', 'payment_voucher_vertical', 'payment_voucher_horizontal', 'dc_traditional_voucher'].includes(presetId);
+}
+
+function docOrientation(design) {
+    return (design && design.layout && design.layout.orientation === 'landscape') ? 'landscape' : 'portrait';
+}
+
 function docKindFor(docType, basePresetId) {
-    if (docType === 'expense_voucher') return basePresetId === 'dc_traditional_voucher' ? 'voucher' : 'receipt';
-    if (docType === 'payment_voucher') return basePresetId === 'dc_traditional_voucher' ? 'voucher' : 'invoice';
+    if (docType === 'expense_voucher') return isVoucherPreset(basePresetId) ? 'voucher' : 'receipt';
+    if (docType === 'payment_voucher') return isVoucherPreset(basePresetId) ? 'voucher' : 'invoice';
     return 'invoice';
 }
 
@@ -6832,19 +7102,20 @@ function designToCSS(design, scope, kind) {
     if (kind === 'receipt') {
         return [
             S + '.exp-receipt-container{font-family:' + font + ';font-size:' + f.bodySize + 'pt;color:' + c.text + ';background:' + c.pageBg + ';max-width:720px;margin:0 auto;padding:' + (l.contentPadding + 16) + 'px;line-height:' + l.lineHeight + ';border:' + border + ';border-radius:' + b.radius + 'px;box-sizing:border-box;}',
-            S + ' .exp-receipt-header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:' + accentBorder + ';padding-bottom:10px;margin-bottom:14px;}',
-            S + ' .exp-company-name{font-size:' + f.companySize + 'pt;font-weight:' + f.companyWeight + ';color:' + c.title + ';letter-spacing:1px;margin:0 0 2px 0;}',
-            S + ' .exp-company-address{font-size:' + small + 'pt;margin:0 0 2px 0;color:' + c.muted + ';}',
-            S + ' .exp-company-contact{font-size:' + Math.max(f.bodySize - 1, 7) + 'pt;color:' + c.muted + ';margin:0;}',
-            S + ' .exp-receipt-title{text-align:' + l.titleAlign + ';}',
-            S + ' .exp-doc-title{font-size:' + f.titleSize + 'pt;font-weight:' + f.titleWeight + ';color:' + c.title + ';text-transform:uppercase;letter-spacing:2px;margin:0 0 4px 0;}',
+            S + ' .exp-receipt-header{display:table;width:100%;border-bottom:' + accentBorder + ';padding-bottom:10px;margin-bottom:14px;}',
+            S + ' .exp-company{display:table-cell;vertical-align:top;padding-right:12px;}',
+            S + ' .exp-company-name{font-size:' + f.companySize + 'pt;font-weight:' + f.companyWeight + ';color:' + c.title + ';letter-spacing:1px;margin:0 0 2px 0;overflow-wrap:anywhere;}',
+            S + ' .exp-company-address{font-size:' + small + 'pt;margin:0 0 2px 0;color:' + c.muted + ';overflow-wrap:anywhere;}',
+            S + ' .exp-company-contact{font-size:' + Math.max(f.bodySize - 1, 7) + 'pt;color:' + c.muted + ';margin:0;overflow-wrap:anywhere;}',
+            S + ' .exp-receipt-title{display:table-cell;vertical-align:top;text-align:' + l.titleAlign + ';}',            S + ' .exp-doc-title{font-size:' + f.titleSize + 'pt;font-weight:' + f.titleWeight + ';color:' + c.title + ';text-transform:uppercase;letter-spacing:2px;margin:0 0 4px 0;}',
             S + ' .exp-doc-meta div{font-size:' + f.tableSize + 'pt;margin:0 0 2px 0;color:' + c.text + ';}',
             S + ' .exp-receipt-body{margin-bottom:14px;}',
             S + ' .exp-details-grid{border:' + border + ';border-radius:' + b.radius + 'px;padding:' + l.sectionPadding + 'px;background:' + c.headerBg + ';}',
-            S + ' .exp-detail-row{display:flex;justify-content:space-between;padding:' + Math.max(l.cellPadY - 3, 2) + 'px 0;border-bottom:' + border + ';font-size:' + f.tableSize + 'pt;}',
+            S + ' .exp-detail-row{display:table;width:100%;padding:' + Math.max(l.cellPadY - 3, 2) + 'px 0;border-bottom:' + border + ';font-size:' + f.tableSize + 'pt;}',
             S + ' .exp-detail-row:last-child{border-bottom:none;}',
             (t.alternateRows ? S + ' .exp-detail-row:nth-child(even){background:' + c.altRowBg + ';}' : ''),
-            S + ' .exp-label{color:' + c.muted + ';font-weight:600;width:150px;}',
+            S + ' .exp-label{display:table-cell;vertical-align:top;color:' + c.muted + ';font-weight:600;width:150px;padding-right:12px;overflow-wrap:anywhere;}',
+            S + ' .exp-detail-row>span:last-child{display:table-cell;vertical-align:top;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;}',
             S + ' .exp-total-row{font-weight:700;font-size:' + (f.tableSize + 1.5) + 'pt;color:' + c.title + ';border-top:' + accentBorder + ';padding-top:6px;margin-top:4px;}',
             S + ' .exp-attachment-section{margin-top:10px;border:' + border + ';padding:' + Math.max(l.sectionPadding - 4, 4) + 'px;background:' + c.headerBg + ';}',
             S + ' .exp-receipt-footer{margin-top:14px;border-top:' + border + ';padding-top:10px;font-size:' + small + 'pt;color:' + c.muted + ';}',
@@ -6854,37 +7125,51 @@ function designToCSS(design, scope, kind) {
         ].join('\n');
     }
     if (kind === 'voucher') {
+        const isLandscape = l.orientation === 'landscape';
+        const partW = parseFloat(t.particularsWidth) > 0 ? parseFloat(t.particularsWidth) : 76;
+        const sigSpaceVal = parseFloat((design.voucher || {}).signatureSpaceMm);
+        const sigMargin = isFinite(sigSpaceVal) ? sigSpaceVal + 'mm' : (isLandscape ? '5mm' : '8mm');
+        const detailsLeft = (design.voucher || {}).detailsPosition === 'left';
         return [
-            S + '.dv-outer{font-family:' + font + ';color:' + c.text + ';background:' + c.pageBg + ';border:' + border + ';border-radius:' + b.radius + 'px;padding:' + (l.contentPadding > 0 ? l.contentPadding + 'px' : '14mm') + ';line-height:' + l.lineHeight + ';font-size:' + f.bodySize + 'pt;width:210mm;min-height:297mm;box-sizing:border-box;}',
-            S + ' .dv-header-company{text-align:' + l.titleAlign + ';margin-bottom:6mm;}',
-            S + ' .dv-company-name{font-size:' + f.companySize + 'pt;font-weight:' + f.companyWeight + ';color:' + c.title + ';letter-spacing:1px;margin:0 0 1mm 0;text-transform:uppercase;}',
+            S + '.dv-outer{font-family:' + font + ';color:' + c.text + ';background:' + c.pageBg + ';border:' + border + ';border-radius:' + b.radius + 'px;padding:' + (l.contentPadding > 0 ? l.contentPadding + 'px' : '14mm') + ';line-height:' + l.lineHeight + ';font-size:' + f.bodySize + 'pt;width:' + (isLandscape ? '297mm' : '210mm') + ';min-height:' + (isLandscape ? '210mm' : '297mm') + ';box-sizing:border-box;}',
+            S + ' .dv-header-company{display:flex;align-items:flex-start;margin-bottom:6mm;' + (detailsLeft ? 'flex-direction:row-reverse;' : '') + '}',
+            S + ' .dv-company-left{flex:0 0 42%;min-width:0;}',
+            S + ' .dv-company-right{text-align:' + l.headerAlign + ';min-width:0;flex:1 1 auto;padding-left:6mm;}',
+            S + ' .dv-company-name{font-size:' + f.companySize + 'pt;font-weight:' + f.companyWeight + ';color:' + c.title + ';letter-spacing:1px;margin:0 0 1mm 0;text-transform:uppercase;text-align:left;}',
             S + ' .dv-company-addr{font-size:' + f.tableSize + 'pt;margin:0.5mm 0;color:' + c.text + ';line-height:1.4;}',
             S + ' .dv-company-contact{font-size:' + f.headerSize + 'pt;margin:0.5mm 0;color:' + c.muted + ';}',
+            S + ' .dv-company-logo{width:auto;max-width:170px;height:auto;object-fit:contain;margin:0;}',
             S + ' .dv-title-bar{text-align:center;margin:8mm 0 6mm 0;position:relative;}',
             S + ' .dv-title{display:inline-block;font-size:' + f.titleSize + 'pt;font-weight:' + f.titleWeight + ';color:' + c.title + ';text-transform:uppercase;letter-spacing:2px;border-bottom:' + accentBorder + ';padding-bottom:2px;}',
-            S + ' .dv-meta-row{display:flex;justify-content:space-between;margin-bottom:6mm;font-size:' + f.tableSize + 'pt;border-bottom:' + border + ';padding-bottom:2mm;}',
+            S + ' .dv-meta-row{display:table;width:100%;margin-bottom:6mm;font-size:' + f.tableSize + 'pt;border-bottom:' + border + ';padding-bottom:2mm;}',
+            S + ' .dv-meta-row>div{display:table-cell;vertical-align:top;overflow-wrap:anywhere;}',
             S + ' .dv-meta-label{font-weight:' + f.headerWeight + ';color:' + c.title + ';}',
             S + ' .dv-date-right{text-align:right;}',
             S + ' .dv-lines{border-top:' + border + ';border-bottom:' + border + ';padding:2mm 0;margin-bottom:5mm;font-size:' + f.tableSize + 'pt;}',
-            S + ' .dv-line-row{display:flex;justify-content:space-between;margin:1.5mm 0;}',
-            S + ' .dv-lab{width:40%;font-weight:' + f.headerWeight + ';color:' + c.title + ';}',
-            S + ' .dv-val{width:56%;border-bottom:' + border + ';padding-bottom:0.5mm;}',
+            S + ' .dv-line-row{display:table;width:100%;margin:1.5mm 0;}',
+            S + ' .dv-lab{display:table-cell;vertical-align:top;width:40%;font-weight:' + f.headerWeight + ';color:' + c.title + ';padding-right:4mm;overflow-wrap:anywhere;}',
+            S + ' .dv-val{display:table-cell;vertical-align:top;width:56%;border-bottom:' + border + ';padding-bottom:0.5mm;overflow-wrap:anywhere;white-space:pre-wrap;}',
             S + ' #expense-debit-voucher-table{width:100%;border-collapse:collapse;margin-bottom:5mm;font-size:' + f.tableSize + 'pt;}',
-            S + ' #expense-debit-voucher-table th{background:' + c.tableHeaderBg + ';border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;text-align:' + t.headerAlign + ';font-weight:' + f.headerWeight + ';color:' + c.tableHeaderText + ';font-size:' + f.headerSize + 'pt;}',
+            S + ' #expense-debit-voucher-table th{background:' + c.tableHeaderBg + ';border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;text-align:' + t.headerAlign + ';text-transform:' + (['uppercase', 'lowercase'].includes(t.headerTransform) ? t.headerTransform : 'none') + ';font-weight:' + f.headerWeight + ';color:' + c.tableHeaderText + ';font-size:' + f.headerSize + 'pt;}',
             S + ' #expense-debit-voucher-table td{border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;vertical-align:top;color:' + c.text + ';font-size:' + f.tableSize + 'pt;}',
-            S + ' .dv-particulars-col{width:76%;}',
-            S + ' .dv-amount-col{width:24%;}',
-            S + ' .dv-amt-inner{display:flex;justify-content:space-between;}',
-            S + ' .dv-amt-rs,.dv-amt-ps{border-bottom:' + border + ';padding-bottom:0.5mm;}',
-            S + ' .dv-amt-label{font-size:9px;color:' + c.muted + ';text-align:center;margin-top:0.5mm;}',
+            (t.alternateRows ? S + ' #expense-debit-voucher-table tbody tr:nth-child(even) td{background:' + c.altRowBg + ';}' : ''),
+            S + ' #expense-debit-voucher-table td.dv-amount-col{vertical-align:middle;}',
+            S + ' .dv-particulars-col{width:' + partW + '%;}',
+            S + ' .dv-amount-col{width:' + (100 - partW) + '%;}',
+            S + ' .dv-amt-inner{display:table;width:100%;table-layout:fixed;}',
+            S + ' .dv-amt-rs{display:table-cell;width:62%;text-align:right;padding-right:2mm;border-bottom:' + border + ';padding-bottom:0.5mm;}',
+            S + ' .dv-amt-ps{display:table-cell;width:38%;text-align:center;border-bottom:' + border + ';padding-bottom:0.5mm;}',
+            S + ' .dv-amt-label{display:table;width:100%;table-layout:fixed;font-size:9px;color:' + c.muted + ';margin-top:0.5mm;}',
+            S + ' .dv-amt-rs-lab{display:table-cell;width:62%;text-align:right;padding-right:2mm;}',
+            S + ' .dv-amt-ps-lab{display:table-cell;width:38%;text-align:center;}',
             S + ' .dv-total-row{width:100%;border-collapse:collapse;margin-bottom:5mm;font-size:' + f.tableSize + 'pt;}',
             S + ' .dv-total-row td{border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;}',
             S + ' .dv-total-label{font-weight:700;color:' + c.title + ';text-align:right;}',
             S + ' .dv-total-amt{font-weight:700;text-align:center;background:' + c.totalBg + ';color:' + c.totalText + ';}',
             S + ' .dv-words{font-size:' + f.tableSize + 'pt;margin-bottom:5mm;padding:2mm 0;border-top:' + border + ';border-bottom:' + border + ';}',
             S + ' .dv-words-label{font-weight:' + f.headerWeight + ';color:' + c.title + ';}',
-            S + ' .dv-signatures{display:flex;justify-content:space-between;margin-top:8mm;font-size:' + f.tableSize + 'pt;}',
-            S + ' .dv-sig-col{width:30%;text-align:center;}',
+            S + ' .dv-signatures{display:table;width:100%;table-layout:fixed;margin-top:' + sigMargin + ';font-size:' + f.tableSize + 'pt;}',
+            S + ' .dv-sig-col{display:table-cell;text-align:center;vertical-align:top;padding:0 3mm;}',
             S + ' .dv-sig-line{border-bottom:' + accentBorder + ';width:60%;margin:0 auto 1mm auto;padding-bottom:0.5mm;}',
             S + ' .dv-sig-role{font-weight:' + f.headerWeight + ';color:' + c.title + ';font-size:' + f.headerSize + 'pt;}',
             S + ' .dv-sig-name{font-size:' + Math.max(f.headerSize - 0.5, 7) + 'pt;color:' + c.muted + ';}',
@@ -6906,8 +7191,8 @@ function designToCSS(design, scope, kind) {
         S + ' .gst-detail-item .gst-label{color:' + c.muted + ';}',
         S + ' .gst-detail-item .gst-value{color:' + c.text + ';}',
         S + ' .gst-items-table{border:' + border + ';background:' + c.pageBg + ';}',
-        S + ' .gst-items-table th{background:' + c.tableHeaderBg + ';color:' + c.tableHeaderText + ';font-size:' + f.headerSize + 'pt;font-weight:' + f.headerWeight + ';text-align:' + t.headerAlign + ';border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;}',
-        S + ' .gst-items-table td{border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;font-size:' + f.tableSize + 'pt;text-align:' + l.tableAlign + ';color:' + c.text + ';}',
+        S + ' .gst-items-table th{background:' + c.tableHeaderBg + ';color:' + c.tableHeaderText + ';font-size:' + f.headerSize + 'pt;font-weight:' + f.headerWeight + ';text-align:' + t.headerAlign + ';text-transform:' + (['uppercase', 'lowercase'].includes(t.headerTransform) ? t.headerTransform : 'none') + ';border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;}',
+        S + ' .gst-items-table td{border:' + border + ';padding:' + l.cellPadY + 'px ' + l.cellPadX + 'px;font-size:' + f.tableSize + 'pt;text-align:' + l.tableAlign + ';color:' + c.text + ';line-height:' + (parseFloat(t.cellLineHeight) > 0 ? parseFloat(t.cellLineHeight) : l.lineHeight) + ';}',
         (t.alternateRows ? S + ' .gst-items-table tbody tr:nth-child(even) td{background:' + c.altRowBg + ';}' : ''),
         S + ' .gst-tax-summary-row{border:' + border + ';border-top:none;background:' + c.pageBg + ';}',
         S + ' .gst-tax-details-col{border-right:' + border + ';padding:' + Math.max(l.sectionPadding - 2, 4) + 'px ' + l.sectionPadding + 'px;}',
@@ -7006,9 +7291,10 @@ function populateInvoiceSheet(root, data, design) {
     setText('#gst-bill-name', party.name || '');
     const billAddr = q('#gst-bill-address');
     if (billAddr) billAddr.innerHTML = party.address ? escapeHtml(String(party.address)).replace(/\n/g, '<br>') : '';
-    setText('#gst-bill-gstin', party.gstin || 'N/A');
+    const partyGstin = String(party.gstin || party.gstNumber || '').trim();
+    setText('#gst-bill-gstin', partyGstin || 'N/A');
     const billGstinEl = q('#gst-bill-gstin');
-    if (billGstinEl && billGstinEl.parentElement) billGstinEl.parentElement.style.display = billType === 'Non-GST Bill' ? 'none' : 'block';
+    if (billGstinEl && billGstinEl.parentElement) billGstinEl.parentElement.style.display = (billType === 'Non-GST Bill' || !partyGstin || partyGstin.toUpperCase() === 'N/A') ? 'none' : 'block';
     setText('#gst-bill-state', party.state || 'N/A');
 
     const shipSection = q('#gst-ship-to-section') || q('.gst-ship-to');
@@ -7044,14 +7330,18 @@ function populateInvoiceSheet(root, data, design) {
     const grandTotal = data.grandTotal != null ? parseFloat(data.grandTotal) || 0 : subtotal + taxTotal;
 
     const descW = (design && design.table && design.table.descWidth > 0) ? design.table.descWidth + '%' : (billType === 'Non-GST Bill' ? '45%' : gstType === 'Local' ? '35%' : '45%');
+    const tblCfg = (design && design.table) || {};
+    const hd = tblCfg.headings || {};
+    const H = (key, fallback) => escapeHtml(String(hd[key] || '').trim() || fallback);
+    const W = (val, fallback) => (parseFloat(val) > 0 ? parseFloat(val) : fallback) + '%';
     const thead = q('.gst-items-table thead tr');
     if (thead) {
         if (billType === 'Non-GST Bill') {
-            thead.innerHTML = '<th width="5%">#</th><th width="' + descW + '">Description of Goods</th><th width="15%">HSN/SAC</th><th width="10%">Qty</th><th width="10%">Rate</th><th width="15%">Amount</th>';
+            thead.innerHTML = '<th width="' + W(tblCfg.serialWidth, 5) + '">' + H('serial', '#') + '</th><th width="' + descW + '">' + H('description', 'Description of Goods') + '</th><th width="' + W(tblCfg.hsnWidth, 15) + '">' + H('hsn', 'HSN/SAC') + '</th><th width="' + W(tblCfg.qtyWidth, 10) + '">' + H('qty', 'Qty') + '</th><th width="' + W(tblCfg.rateWidth, 10) + '">' + H('rate', 'Rate') + '</th><th width="' + W(tblCfg.amountWidth, 15) + '">' + H('amount', 'Amount') + '</th>';
         } else if (gstType === 'Local') {
-            thead.innerHTML = '<th width="5%">#</th><th width="' + descW + '">Description of Goods</th><th width="10%">HSN/SAC</th><th width="8%">Qty</th><th width="12%">Rate</th><th width="10%">CGST %</th><th width="10%">SGST %</th><th width="10%">Amount</th>';
+            thead.innerHTML = '<th width="' + W(tblCfg.serialWidth, 5) + '">' + H('serial', '#') + '</th><th width="' + descW + '">' + H('description', 'Description of Goods') + '</th><th width="' + W(tblCfg.hsnWidth, 10) + '">' + H('hsn', 'HSN/SAC') + '</th><th width="' + W(tblCfg.qtyWidth, 8) + '">' + H('qty', 'Qty') + '</th><th width="' + W(tblCfg.rateWidth, 12) + '">' + H('rate', 'Rate') + '</th><th width="' + W(tblCfg.taxWidth, 10) + '">' + H('cgst', 'CGST %') + '</th><th width="' + W(tblCfg.taxWidth, 10) + '">' + H('sgst', 'SGST %') + '</th><th width="' + W(tblCfg.amountWidth, 10) + '">' + H('amount', 'Amount') + '</th>';
         } else {
-            thead.innerHTML = '<th width="5%">#</th><th width="' + descW + '">Description of Goods</th><th width="10%">HSN/SAC</th><th width="10%">Qty</th><th width="10%">Rate</th><th width="10%">IGST %</th><th width="10%">Amount</th>';
+            thead.innerHTML = '<th width="' + W(tblCfg.serialWidth, 5) + '">' + H('serial', '#') + '</th><th width="' + descW + '">' + H('description', 'Description of Goods') + '</th><th width="' + W(tblCfg.hsnWidth, 10) + '">' + H('hsn', 'HSN/SAC') + '</th><th width="' + W(tblCfg.qtyWidth, 10) + '">' + H('qty', 'Qty') + '</th><th width="' + W(tblCfg.rateWidth, 10) + '">' + H('rate', 'Rate') + '</th><th width="' + W(tblCfg.taxWidth, 10) + '">' + H('igst', 'IGST %') + '</th><th width="' + W(tblCfg.amountWidth, 10) + '">' + H('amount', 'Amount') + '</th>';
         }
     }
     const itemsList = q('#gst-items-list');
@@ -7215,24 +7505,74 @@ function populateVoucherSheet(root, data, design) {
     const setText = (sel, val) => { const el = q(sel); if (el) el.textContent = val == null ? '' : String(val); };
     const hf = (design && design.headerFooter) || {};
     const comp = data.company || {};
-    setText('#dv-company-name', hf.companyName || hf.legalName || comp.legalName || comp.name || 'DIGITAL CONSORTIUM');
+    const logoImg = q('#dv-company-logo-img');
+    if (logoImg) {
+        if (hf.showLogo !== false && comp.logoUrl) {
+            logoImg.src = comp.logoUrl;
+            logoImg.style.display = 'block';
+            logoImg.style.maxHeight = (hf.logoHeight || 65) + 'px';
+        } else { logoImg.style.display = 'none'; logoImg.removeAttribute('src'); }
+    }
+    const companyDisplayName = hf.companyName || comp.name || hf.legalName || comp.legalName || 'DIGITAL CONSORTIUM';
+    setText('#dv-company-name', companyDisplayName);
+    const companyNameEl = q('#dv-company-name');
+    if (companyNameEl) companyNameEl.style.display = ((design && design.voucher) || {}).showCompanyName === false ? 'none' : 'block';
+    const legalEl = q('#dv-company-legal-name');
+    if (legalEl) {
+        const legalNameVal = String(hf.legalName || comp.legalName || '').trim();
+        const vchLegal = (design && design.voucher) || {};
+        const showLegal = vchLegal.showLegalName !== false && !!legalNameVal && legalNameVal.toUpperCase() !== String(companyDisplayName).trim().toUpperCase();
+        legalEl.textContent = showLegal ? legalNameVal : '';
+        legalEl.style.display = showLegal ? 'block' : 'none';
+    }
     const addrEl = q('#dv-company-address');
-    if (addrEl) addrEl.innerHTML = escapeHtml(hf.address || comp.address || 'Company Address').replace(/\n/g, '<br>');
-    setText('#dv-company-contact', hf.contact || (('Phone: ' + (comp.phone || '-')) + '  |  Email: ' + (comp.email || '-')));
+    if (addrEl) addrEl.innerHTML = escapeHtml(hf.address || comp.address || '').replace(/\n/g, '<br>');
+    const contactEl = q('#dv-company-contact');
+    if (contactEl) {
+        let contact = hf.contact || (('Phone: ' + (comp.phone || '-')) + '  |  Email: ' + (comp.email || '-'));
+        const site = String(comp.website || '').trim();
+        if (!hf.contact && site) contact += '  |  Website: ' + site;
+        contactEl.textContent = contact;
+    }
+    const gstinEl = q('#dv-company-gstin');
+    if (gstinEl) {
+        const gv = String(comp.gstin || '').trim();
+        gstinEl.textContent = gv ? 'GSTIN: ' + gv : '';
+        gstinEl.style.display = gv ? 'block' : 'none';
+    }
+    const hd = (design && design.table && design.table.headings) || {};
+    const partTh = q('#expense-debit-voucher-table thead th.dv-particulars-col');
+    if (partTh) partTh.textContent = String(hd.description || '').trim() || 'PARTICULARS';
+    const amtTh = q('#expense-debit-voucher-table thead th.dv-amount-col');
+    if (amtTh) amtTh.textContent = String(hd.amount || '').trim() || 'AMOUNT';
     const titleEl = q('.dv-title');
     if (titleEl) titleEl.textContent = hf.docTitle || data.title || 'Debit Voucher';
     setText('#dv-voucher-no', data.voucherNo || '');
     setText('#dv-date', data.date || '');
-    setText('#dv-account', data.account || '-');
+    const advanceAmt = Number(data.advance || 0);
+    setText('#dv-account', advanceAmt > 0 ? '₹ ' + advanceAmt.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '');
+    const accountRow = q('#dv-account-row');
+    if (accountRow) accountRow.style.display = advanceAmt > 0 ? '' : 'none';
     setText('#dv-paid-to', data.paidTo || '-');
     setText('#dv-particulars', data.particulars || '-');
     setText('#dv-amount-rs', data.amountRs || '');
     setText('#dv-amount-ps', data.amountPs || '');
+    if (Array.isArray(data.lines) && data.lines.length) {
+        const tbody = q('#expense-debit-voucher-table tbody');
+        if (tbody) {
+            tbody.innerHTML = data.lines.map(l => `<tr><td class="dv-particulars-col">${escapeHtml(l.particulars || '-')}</td><td class="dv-amount-col"><div class="dv-amt-inner"><span class="dv-amt-rs">${escapeHtml(l.amountRs || '')}</span><span class="dv-amt-ps">${escapeHtml(l.amountPs || '')}</span></div><div class="dv-amt-label"><span class="dv-amt-rs-lab">Rs.</span><span class="dv-amt-ps-lab">Ps.</span></div></td></tr>`).join('');
+        }
+    }
     setText('#dv-total-amt', data.totalText || '');
     setText('#dv-words', data.words || '');
     setText('#dv-sig-cashier', data.cashier || '');
     setText('#dv-sig-approved', data.approved || '');
     setText('#dv-sig-receiver', data.receiver || '');
+    const vch = (design && design.voucher) || {};
+    const sigToggle = (sel, show) => { const el = q(sel); if (el) el.style.display = show === false ? 'none' : ''; };
+    sigToggle('.dv-sig-cashier-col', vch.showCashier !== false);
+    sigToggle('.dv-sig-approved-col', vch.showApproved !== false);
+    sigToggle('.dv-sig-receiver-col', vch.showReceiver !== false);
     if (hf.footerNote && hf.footerNote.trim()) {
         const note = document.createElement('div');
         note.className = 'doc-footer-note';
@@ -7285,6 +7625,23 @@ async function renderSheetToPDF(sheet, design, opts) {
     stage.innerHTML = '';
     stage.appendChild(sheet);
     const margin = design && design.layout ? design.layout.pageMarginMm : 8;
+    // Expense Debit Voucher sheets are sized to a full A4 page (210mm x 297mm,
+    // or landscape 297mm x 210mm), so with page margins they overflow the
+    // printable area and get split/clipped in the PDF. Fit the sheet to the
+    // printable width and drop the forced full-page min-height — voucher
+    // sheets only. (No CSS zoom: html2canvas distorts zoomed text and makes
+    // lines overlap in the PDF.)
+    if (sheet.classList && sheet.classList.contains('dv-outer')) {
+        const isLandscape = (o.orientation || 'portrait') === 'landscape';
+        const pageWmm = isLandscape ? 297 : 210;
+        const pxPerMm = 96 / 25.4;
+        const natW = sheet.offsetWidth;
+        if (natW > 0) {
+            const scale = Math.min(((pageWmm - margin * 2) * pxPerMm) / natW, 1);
+            if (scale < 1) sheet.style.width = (natW * scale / pxPerMm) + 'mm';
+        }
+        sheet.style.minHeight = 'auto';
+    }
     const opt = {
         margin: [margin, margin, margin, margin],
         filename: o.filename || 'Document.pdf',
@@ -7374,8 +7731,7 @@ function loadTemplatesForDocType(docType) {
     const grid = document.getElementById('template-cards-grid');
     if (!grid) return;
 
-    const savedTemplate = getSavedTemplateEntry(docType)?.selectedTemplate || null;
-    selectedTemplateId = savedTemplate;
+    const savedTemplateRaw = getSavedTemplateEntry(docType)?.selectedTemplate || null;
 
     const metas = [];
     Object.values(TEMPLATE_DESIGNS)
@@ -7387,6 +7743,10 @@ function loadTemplatesForDocType(docType) {
             const meta = getTemplateMeta(cust.id);
             if (meta) metas.push({ ...meta, docType: cust.docType });
         });
+
+    // Ignore stale selections pointing at removed templates (e.g. the old voucher preset)
+    const savedTemplate = metas.some(m => m.id === savedTemplateRaw) ? savedTemplateRaw : null;
+    selectedTemplateId = savedTemplate;
 
     if (!metas.length) {
         grid.innerHTML = '<div class="template-empty-state"><i class="fas fa-file-alt"></i><p>No templates available for this document type yet. You can create one with <strong>Customize</strong>.</p></div>';
@@ -7438,6 +7798,7 @@ function loadTemplatesForDocType(docType) {
             try {
                 const sheet = renderDocumentSheet(docType, cloneSampleForSheet(docType, sample), effective, meta.basePresetId);
                 sheet.classList.add('mini-sheet-root');
+                if (effective.layout && effective.layout.orientation === 'landscape') sheet.style.transform = 'scale(0.24)';
                 const ph = elm.querySelector('.template-preview-placeholder');
                 if (ph) ph.remove();
                 elm.appendChild(sheet);
@@ -7456,8 +7817,9 @@ function cloneSampleForSheet(docType, sample) {
     return sample;
 }
 
-// Select Template
-window.selectTemplate = (templateId) => {
+// Select Template (updates the cards and persists immediately so new
+// invoices use the chosen design without needing the separate Save button)
+window.selectTemplate = async (templateId) => {
     selectedTemplateId = templateId;
 
     document.querySelectorAll('.template-card').forEach(card => {
@@ -7468,14 +7830,31 @@ window.selectTemplate = (templateId) => {
             selectBtn.disabled = isSelected;
             selectBtn.className = `template-card-btn ${isSelected ? 'template-card-btn-secondary' : 'template-card-btn-primary'}`;
             selectBtn.innerHTML = `<i class="fas ${isSelected ? 'fa-check' : 'fa-plus'}"></i> ${isSelected ? 'Selected' : 'Select'}`;
-            selectBtn.setAttribute('onclick', `event.stopPropagation(); ${isSelected ? '' : `selectTemplate('${templateId}')`}`);
+            selectBtn.setAttribute('onclick', `event.stopPropagation(); ${isSelected ? '' : `selectTemplate('${card.dataset.templateId}')`}`);
         }
     });
 
     updateSelectedTemplateInfo();
 
     const saveBtn = document.getElementById('template-save-btn');
-    if (saveBtn) saveBtn.style.display = 'inline-flex';
+    if (saveBtn) saveBtn.style.display = 'none';
+
+    if (currentTemplateDocType && templateId) {
+        try {
+            if (!state.documentTemplateSettings) {
+                state.documentTemplateSettings = { _id: 'document_template_settings', type: 'document_template_settings', templates: {}, customTemplates: [] };
+            }
+            if (!state.documentTemplateSettings.templates) state.documentTemplateSettings.templates = {};
+            const prev = state.documentTemplateSettings.templates[currentTemplateDocType];
+            const entry = { selectedTemplate: templateId, updatedAt: new Date().toISOString() };
+            if (prev && prev.selectedTemplate === templateId && prev.design) entry.design = prev.design;
+            state.documentTemplateSettings.templates[currentTemplateDocType] = entry;
+            await persistTemplateSettings();
+        } catch (e) {
+            console.error('Failed to persist selected template:', e);
+            if (saveBtn) saveBtn.style.display = 'inline-flex';
+        }
+    }
 };
 
 // Update Selected Template Info
@@ -7520,6 +7899,7 @@ const DESIGNER_CONTROL_GROUPS = [
         ['borders.radius', 'Corner radius', 'range', { min: 0, max: 20, step: 1, unit: 'px' }]
     ]},
     { title: 'Layout', icon: 'fa-ruler-combined', fields: [
+        ['layout.orientation', 'Page orientation', 'select', { options: ['portrait', 'landscape'], kinds: ['voucher'], hint: 'Vertical (portrait) or Horizontal (landscape) page. Applies to PDF/Print.' }],
         ['layout.pageMarginMm', 'Page margin (PDF)', 'range', { min: 0, max: 25, step: 1, unit: 'mm' }],
         ['layout.contentPadding', 'Page padding inside sheet', 'range', { min: 0, max: 40, step: 1, unit: 'px' }],
         ['layout.sectionPadding', 'Section padding', 'range', { min: 4, max: 32, step: 1, unit: 'px' }],
@@ -7527,8 +7907,8 @@ const DESIGNER_CONTROL_GROUPS = [
         ['layout.cellPadY', 'Cell padding (vertical)', 'range', { min: 2, max: 16, step: 1, unit: 'px' }],
         ['layout.cellPadX', 'Cell padding (horizontal)', 'range', { min: 2, max: 16, step: 1, unit: 'px' }],
         ['layout.titleAlign', 'Title alignment', 'select', { options: ['left', 'center', 'right'] }],
-        ['layout.headerAlign', 'Header details alignment', 'select', { options: ['left', 'center', 'right'] }],
-        ['layout.tableAlign', 'Table text alignment', 'select', { options: ['left', 'center', 'right'] }]
+        ['layout.headerAlign', 'Header details alignment', 'select', { options: ['left', 'center', 'right'], kinds: ['invoice', 'voucher'], hint: 'Company details block (address/contact/GSTIN). Invoices & vouchers: right corner by default.' }],
+        ['layout.tableAlign', 'Table text alignment', 'select', { options: ['left', 'center', 'right'], kinds: ['invoice'] }]
     ]},
     { title: 'Header & Footer', icon: 'fa-heading', fields: [
         ['headerFooter.docTitle', 'Document title override', 'text', { hint: 'Blank = automatic (Tax Invoice / Quotation / …)' }],
@@ -7536,14 +7916,23 @@ const DESIGNER_CONTROL_GROUPS = [
         ['headerFooter.legalName', 'Legal name override', 'text', { hint: 'Blank = Company Profile' }],
         ['headerFooter.address', 'Address override', 'textarea', { hint: 'Blank = Company Profile. One line per row.' }],
         ['headerFooter.contact', 'Phone / email line override', 'text', { hint: 'Blank = Company Profile' }],
-        ['headerFooter.website', 'Website override', 'text', { hint: 'Blank = Company Profile' }],
+        ['headerFooter.website', 'Website override', 'text', { kinds: ['invoice'], hint: 'Blank = Company Profile' }],
         ['headerFooter.footerNote', 'Footer note', 'textarea', { hint: 'Printed at the bottom of every document using this design.' }],
-        ['headerFooter.signatureLabel', 'Signature label override', 'text', { hint: 'Blank = automatic “For : Company”' }],
+        ['headerFooter.signatureLabel', 'Signature label override', 'text', { kinds: ['invoice'], hint: 'Blank = automatic “For : Company”' }],
         ['headerFooter.logoHeight', 'Logo height', 'range', { min: 0, max: 120, step: 1, unit: 'px' }],
-        ['headerFooter.showLogo', 'Show company logo', 'checkbox'],
-        ['headerFooter.showBank', 'Show bank details', 'checkbox'],
-        ['headerFooter.showQr', 'Show QR code', 'checkbox'],
-        ['headerFooter.showSignature', 'Show signature block', 'checkbox']
+        ['headerFooter.showLogo', 'Show company logo', 'checkbox', { kinds: ['invoice', 'voucher'] }],
+        ['headerFooter.showBank', 'Show bank details', 'checkbox', { kinds: ['invoice'] }],
+        ['headerFooter.showQr', 'Show QR code', 'checkbox', { kinds: ['invoice'] }],
+        ['headerFooter.showSignature', 'Show signature block', 'checkbox', { kinds: ['invoice'] }]
+    ]},
+    { title: 'Voucher Options', icon: 'fa-receipt', kinds: ['voucher'], fields: [
+        ['voucher.showCompanyName', 'Show company name', 'checkbox', { kinds: ['voucher'] }],
+        ['voucher.detailsPosition', 'Company details position', 'select', { options: ['right', 'left'], kinds: ['voucher'], hint: 'Right = address/contact/GSTIN at the right corner (like invoices); Left = at the left corner' }],
+        ['voucher.showLegalName', 'Show legal name', 'checkbox', { kinds: ['voucher'] }],
+        ['voucher.signatureSpaceMm', 'Space above signatures', 'range', { min: 0, max: 40, step: 1, unit: ' mm', kinds: ['voucher'] }],
+        ['voucher.showCashier', 'Show Cashier signature', 'checkbox', { kinds: ['voucher'] }],
+        ['voucher.showApproved', 'Show Approved signature', 'checkbox', { kinds: ['voucher'] }],
+        ['voucher.showReceiver', "Show Receiver's signature", 'checkbox', { kinds: ['voucher'] }]
     ]},
     { title: 'Table & Totals', icon: 'fa-table', fields: [
         ['colors.tableHeaderBg', 'Table header background', 'color'],
@@ -7552,8 +7941,26 @@ const DESIGNER_CONTROL_GROUPS = [
         ['colors.totalText', 'Total row text', 'color'],
         ['colors.altRowBg', 'Alternate row colour', 'color'],
         ['table.headerAlign', 'Table header alignment', 'select', { options: ['left', 'center', 'right'] }],
-        ['table.descWidth', 'Description column width', 'range', { min: 0, max: 60, step: 1, unit: '%', hint: '0 = automatic per GST type' }],
-        ['table.alternateRows', 'Alternate row shading', 'checkbox']
+        ['table.headerTransform', 'Header text case', 'select', { options: ['none', 'uppercase', 'lowercase'] }],
+        ['table.descWidth', 'Description column width', 'range', { min: 0, max: 60, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic per GST type' }],
+        ['table.serialWidth', 'Serial (#) column width', 'range', { min: 0, max: 15, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.hsnWidth', 'HSN/SAC column width', 'range', { min: 0, max: 30, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.qtyWidth', 'Qty column width', 'range', { min: 0, max: 20, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.rateWidth', 'Rate column width', 'range', { min: 0, max: 25, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.taxWidth', 'Tax (CGST/SGST/IGST) column width', 'range', { min: 0, max: 20, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.amountWidth', 'Amount column width', 'range', { min: 0, max: 30, step: 1, unit: '%', kinds: ['invoice'], hint: '0 = automatic' }],
+        ['table.particularsWidth', 'Particulars column width', 'range', { min: 50, max: 90, step: 1, unit: '%', kinds: ['voucher'], hint: 'Voucher table: Particulars vs Amount columns' }],
+        ['table.cellLineHeight', 'Table row line spacing', 'range', { min: 0, max: 2, step: 0.05, unit: '', kinds: ['invoice'], hint: '0 = use Line spacing (Layout)' }],
+        ['table.headings.serial', 'Heading: Serial (#)', 'text', { kinds: ['invoice'], hint: 'Blank = “#”. Applies to invoice tables.' }],
+        ['table.headings.description', 'Heading: Description / Particulars', 'text', { hint: 'Invoice: blank = “Description of Goods”. Voucher: blank = “PARTICULARS”' }],
+        ['table.headings.hsn', 'Heading: HSN/SAC', 'text', { kinds: ['invoice'], hint: 'Blank = “HSN/SAC”' }],
+        ['table.headings.qty', 'Heading: Qty', 'text', { kinds: ['invoice'], hint: 'Blank = “Qty”' }],
+        ['table.headings.rate', 'Heading: Rate', 'text', { kinds: ['invoice'], hint: 'Blank = “Rate”' }],
+        ['table.headings.cgst', 'Heading: CGST', 'text', { kinds: ['invoice'], hint: 'Blank = “CGST %” (Local GST bills)' }],
+        ['table.headings.sgst', 'Heading: SGST', 'text', { kinds: ['invoice'], hint: 'Blank = “SGST %” (Local GST bills)' }],
+        ['table.headings.igst', 'Heading: IGST', 'text', { kinds: ['invoice'], hint: 'Blank = “IGST %” (Non-Local GST bills)' }],
+        ['table.headings.amount', 'Heading: Amount', 'text', { hint: 'Invoice: blank = “Amount”. Voucher: blank = “AMOUNT”' }],
+        ['table.alternateRows', 'Alternate row shading', 'checkbox', { kinds: ['invoice', 'receipt', 'voucher'] }]
     ]},
     { title: 'Page & Text Colours', icon: 'fa-fill-drip', fields: [
         ['colors.pageBg', 'Page background', 'color'],
@@ -7587,7 +7994,7 @@ window.openTemplateDesignerById = (templateId) => {
         design = (active.id === templateId && getSavedTemplateEntry(docType)?.design) ? active.design : getPresetDesign(templateId);
         metaName = TEMPLATE_DESIGNS[templateId]?.name || templateId;
     }
-    designerState = { docType, basePresetId, customId: cust ? cust.id : null, design: cloneDocDesign(design), metaName, dirty: false };
+    designerState = { docType, basePresetId, customId: cust ? cust.id : null, design: cloneDocDesign(design), metaName, dirty: false, kind: docKindFor(docType, basePresetId) };
     renderDesignerModal();
 };
 
@@ -7625,9 +8032,16 @@ function designerFieldHtml(field) {
 function renderDesignerControls() {
     const host = document.getElementById('designer-controls');
     if (!host) return;
-    host.innerHTML = DESIGNER_CONTROL_GROUPS.map(g =>
-        `<details class="designer-group" open><summary><i class="fas ${g.icon}"></i> ${g.title}</summary><div class="template-customization-grid">${g.fields.map(designerFieldHtml).join('')}</div></details>`
-    ).join('');
+    const kind = designerState && designerState.kind;
+    host.innerHTML = DESIGNER_CONTROL_GROUPS.map(g => {
+        if (g.kinds && kind && !g.kinds.includes(kind)) return '';
+        const fields = g.fields.filter(f => {
+            const kinds = f[3] && f[3].kinds;
+            return !kinds || !kind || kinds.includes(kind);
+        });
+        if (!fields.length) return '';
+        return `<details class="designer-group" open><summary><i class="fas ${g.icon}"></i> ${g.title}</summary><div class="template-customization-grid">${fields.map(designerFieldHtml).join('')}</div></details>`;
+    }).join('');
 }
 
 function renderDesignerPreview() {
@@ -7742,7 +8156,7 @@ window.downloadDesignerTestPDF = async () => {
     if (!designerState) return;
     const docLabel = (TEMPLATE_DOC_TYPES.find(t => t.key === designerState.docType)?.label || 'Document').replace(/\s+/g, '_');
     const sheet = renderDocumentSheet(designerState.docType, generateSampleData(designerState.docType), designerState.design, designerState.basePresetId);
-    await renderSheetToPDF(sheet, designerState.design, { filename: 'Test_' + docLabel + '.pdf' });
+    await renderSheetToPDF(sheet, designerState.design, { filename: 'Test_' + docLabel + '.pdf', orientation: docOrientation(designerState.design) });
     showToast('Test PDF downloaded — it uses the same design as the preview');
 };
 
@@ -7912,11 +8326,15 @@ function generateSampleData(docType) {
         amountText: '₹ ' + (50000).toLocaleString('en-IN', { minimumFractionDigits: 2 }),
         attachment: '',
         // Debit voucher fields
-        voucherNo: 'DV-2024-001', account: 'Office Rent', paidTo: 'ABC Property Management',
+        voucherNo: 'DV-2024-001', account: 'Office Rent', paidTo: 'ABC Property Management', advance: 5000,
         particulars: 'Monthly office rent for December 2024',
         amountRs: '50,000', amountPs: '00',
-        totalText: '₹ 50,000.00',
-        words: amountToWords(50000),
+        totalText: '₹ 45,000.00',
+        words: amountToWords(45000),
+        lines: [
+            { particulars: 'Office Rent — Monthly office rent for December 2024 — Vendor: ABC Property Management — Ref: REF-2024-001', amountRs: '40,000', amountPs: '00' },
+            { particulars: 'Office Maintenance — Cleaning and upkeep — Vendor: ABC Property Management', amountRs: '10,000', amountPs: '00' }
+        ],
         cashier: 'John Doe', approved: 'Jane Smith', receiver: 'ABC Property Management'
     };
 }
@@ -7982,7 +8400,7 @@ window.closeTemplatePreview = () => {
 window.printTemplatePreview = () => {
     if (!templatePreviewState || !templatePreviewState.sheetEl) return;
     const kind = templatePreviewState.sheetEl._docKind;
-    const orientation = kind === 'voucher' ? 'landscape' : 'portrait';
+    const orientation = docOrientation(templatePreviewState.design);
     printDocumentSheet(templatePreviewState.sheetEl, templatePreviewState.design, 'Template Preview — ' + templatePreviewState.meta.name, orientation);
 };
 
@@ -7991,7 +8409,7 @@ window.downloadTemplatePreviewPDF = async () => {
     if (!templatePreviewState) { showToast('No template preview to download', 'error'); return; }
     try {
         const sheet = renderDocumentSheet(templatePreviewState.docType, generateSampleData(templatePreviewState.docType), templatePreviewState.design, templatePreviewState.meta.basePresetId);
-        await renderSheetToPDF(sheet, templatePreviewState.design, { filename: 'Template_Preview_' + Date.now() + '.pdf', orientation: sheet._docKind === 'voucher' ? 'landscape' : 'portrait' });
+        await renderSheetToPDF(sheet, templatePreviewState.design, { filename: 'Template_Preview_' + Date.now() + '.pdf', orientation: docOrientation(templatePreviewState.design) });
         showToast('Preview downloaded as PDF — identical to the preview shown');
     } catch (e) {
         console.error('PDF download error:', e);
@@ -9361,7 +9779,7 @@ window.deleteSale = async (id) => {
     }
 };
 
-async function generateInvoicePDF(no, date, party, items, subtotal, tax, grandTotal, gstType = 'Local', billType = 'GST Bill', type = 'Sales', paymentMode = '', shipTo = '', terms = '', invoiceHeading = 'TAX INVOICE', returnBlob = false, docType = null) {
+function buildInvoiceDocData(no, date, party, items, subtotal, tax, grandTotal, gstType = 'Local', billType = 'GST Bill', type = 'Sales', paymentMode = '', shipTo = '', terms = '', invoiceHeading = 'TAX INVOICE', docType = null) {
     const isPurchase = type === 'Purchases';
 
     let documentType = docType;
@@ -9400,12 +9818,208 @@ async function generateInvoicePDF(no, date, party, items, subtotal, tax, grandTo
         gstType: gstType || 'Local',
         billType: billType || 'GST Bill'
     };
+    return { data, resolved, isPurchase, documentType };
+}
+
+async function generateInvoicePDF(no, date, party, items, subtotal, tax, grandTotal, gstType = 'Local', billType = 'GST Bill', type = 'Sales', paymentMode = '', shipTo = '', terms = '', invoiceHeading = 'TAX INVOICE', returnBlob = false, docType = null) {
+    try { await loadTemplateSettings(); } catch (_) {}
+    const { data, resolved, isPurchase, documentType } = buildInvoiceDocData(no, date, party, items, subtotal, tax, grandTotal, gstType, billType, type, paymentMode, shipTo, terms, invoiceHeading, docType);
 
     const sheet = buildInvoiceSheet(data, resolved.design);
     return renderSheetToPDF(sheet, resolved.design, {
         filename: `${isPurchase ? 'Purchase_Bill' : (documentType === 'quotation' ? 'Quotation' : 'Invoice')}_${no}.pdf`,
         returnBlob: !!returnBlob
     });
+}
+
+// ─── Sale/Purchase Invoice Viewer (View before download; invoice + attachment, page-by-page scroll) ───
+function docViewerAttachmentUrl(dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string') return null;
+    try {
+        const mime = dataUrl.substring(5, dataUrl.indexOf(';')) || 'application/pdf';
+        if (mime.startsWith('image/')) return { kind: 'image', url: dataUrl };
+        const base64Data = dataUrl.split(',')[1] || dataUrl;
+        const bin = atob(base64Data);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([arr], { type: mime }));
+        if (mime === 'application/pdf') return { kind: 'pdf', url };
+        return { kind: 'other', url, mime };
+    } catch (e) {
+        console.warn('Could not prepare attachment for viewer:', e);
+        return null;
+    }
+}
+
+function fitDocViewerSheet() {
+    const host = document.querySelector('#invoice-viewer-modal .doc-viewer-sheet-host');
+    const sheet = host ? host.firstElementChild : null;
+    if (!host || !sheet) return;
+    sheet.style.zoom = '';
+    const avail = host.clientWidth - 16;
+    const natural = sheet.getBoundingClientRect().width || 760;
+    if (avail > 0 && natural > avail) sheet.style.zoom = Math.max(avail / natural, 0.2);
+}
+
+window.closeInvoiceViewer = () => {
+    const modal = document.getElementById('invoice-viewer-modal');
+    if (!modal) return;
+    if (modal._docViewerUrls) modal._docViewerUrls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} });
+    if (modal._onScroll) {
+        const body = modal.querySelector('.doc-viewer-body');
+        if (body) body.removeEventListener('scroll', modal._onScroll);
+    }
+    if (modal._onResize) window.removeEventListener('resize', modal._onResize);
+    if (modal._onKey) document.removeEventListener('keydown', modal._onKey);
+    modal.remove();
+};
+
+window.docViewerGoToPage = (delta) => {
+    const modal = document.getElementById('invoice-viewer-modal');
+    if (!modal) return;
+    const pages = modal.querySelectorAll('.doc-viewer-page');
+    const next = Math.min(Math.max((modal._pageIndex || 0) + delta, 0), pages.length - 1);
+    modal._pageIndex = next;
+    pages[next].scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const label = modal.querySelector('.doc-viewer-page-label');
+    if (label) label.textContent = 'Page ' + (next + 1) + ' of ' + pages.length;
+};
+
+window.downloadViewerInvoice = async () => {
+    const modal = document.getElementById('invoice-viewer-modal');
+    if (!modal || !modal._dlArgs) return;
+    const a = modal._dlArgs;
+    await generateInvoicePDF(a.no, a.date, a.party, a.items, a.subtotal, a.tax, a.grandTotal, a.gstType, a.billType, a.type, a.paymentMode, a.shipTo, a.terms, a.heading, false, a.docType);
+    showToast(a.isPurchase ? 'Bill PDF downloaded' : 'Invoice PDF downloaded');
+};
+
+window.printViewerInvoice = () => {
+    const modal = document.getElementById('invoice-viewer-modal');
+    if (!modal || !modal._sheet) return;
+    printDocumentSheet(modal._sheet, modal._design, modal._title);
+};
+
+async function openInvoiceViewer(kind, id) {
+    try { await loadTemplateSettings(); } catch (_) {}
+    const isPurchase = kind === 'purchase';
+    const record = isPurchase ? state.purchases.find(p => p.id === id) : state.sales.find(s => s.id === id);
+    if (!record) {
+        showToast(isPurchase ? 'Purchase not found' : 'Sale not found', 'error');
+        return;
+    }
+    const party = isPurchase ? record.supplierObj : record.customerObj;
+    if (!party || !record.items) {
+        showToast(isPurchase ? 'Bill detail not available.' : 'Invoice detail not available for this record.', 'warning');
+        return;
+    }
+
+    const type = isPurchase ? 'Purchases' : 'Sales';
+    const docType = isPurchase ? 'purchase_invoice' : 'sales_invoice';
+    const heading = isPurchase ? '' : (record.invoiceHeading || 'TAX INVOICE');
+    const dlArgs = {
+        no: record.id, date: record.date, party, items: record.items,
+        subtotal: record.subtotal, tax: record.tax, grandTotal: record.total,
+        gstType: record.gstType || 'Local', billType: record.billType || 'GST Bill',
+        type, paymentMode: record.paymentMode || '', shipTo: record.shipTo || '',
+        terms: record.terms || '', heading, docType, isPurchase
+    };
+
+    let sheet;
+    try {
+        const built = buildInvoiceDocData(dlArgs.no, dlArgs.date, dlArgs.party, dlArgs.items, dlArgs.subtotal, dlArgs.tax, dlArgs.grandTotal, dlArgs.gstType, dlArgs.billType, dlArgs.type, dlArgs.paymentMode, dlArgs.shipTo, dlArgs.terms, dlArgs.heading, dlArgs.docType);
+        sheet = buildInvoiceSheet(built.data, built.resolved.design);
+        var viewerDesign = built.resolved.design;
+    } catch (e) {
+        console.error('Invoice viewer failed', e);
+        showToast('Failed to open invoice viewer', 'error');
+        return;
+    }
+
+    const existing = document.getElementById('invoice-viewer-modal');
+    if (existing) existing.remove();
+
+    const partyNameRaw = party.name || record.customer || record.supplier || '';
+    const titleText = (isPurchase ? 'Purchase Bill ' : 'Invoice ') + record.id + (partyNameRaw ? ' — ' + partyNameRaw : '');
+
+    const modal = document.createElement('div');
+    modal.id = 'invoice-viewer-modal';
+    modal.className = 'template-preview-modal doc-viewer-modal';
+    modal.innerHTML = `
+        <div class="template-preview-box doc-viewer-box">
+            <div class="template-preview-header doc-viewer-head">
+                <h3><i class="fas fa-eye"></i> ${escapeHtml(titleText)}</h3>
+                <div class="template-preview-actions doc-viewer-actions">
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="docViewerGoToPage(-1)"><i class="fas fa-chevron-left"></i> Prev</button>
+                    <span class="doc-viewer-page-label">Page 1 of 1</span>
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="docViewerGoToPage(1)">Next <i class="fas fa-chevron-right"></i></button>
+                    <button type="button" class="template-preview-btn template-preview-btn-primary" onclick="downloadViewerInvoice()"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                    <button type="button" class="template-preview-btn template-preview-btn-primary" onclick="printViewerInvoice()"><i class="fas fa-print"></i> Print</button>
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="closeInvoiceViewer()"><i class="fas fa-times"></i> Close</button>
+                </div>
+            </div>
+            <div class="template-preview-body doc-viewer-body">
+                <section class="doc-viewer-page">
+                    <div class="doc-viewer-page-head"><i class="fas fa-file-invoice"></i> Page 1 — ${isPurchase ? 'Purchase Bill' : 'Invoice'} ${escapeHtml(record.id)}</div>
+                    <div class="doc-viewer-sheet-host" style="padding:${viewerDesign.layout.pageMarginMm}mm;"></div>
+                </section>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+
+    modal._dlArgs = dlArgs;
+    modal._sheet = sheet;
+    modal._design = viewerDesign;
+    modal._title = titleText;
+    modal._pageIndex = 0;
+    modal._docViewerUrls = [];
+
+    const host = modal.querySelector('.doc-viewer-sheet-host');
+    host.appendChild(sheet);
+
+    // Attachment as the following page(s), when present on the record
+    const body = modal.querySelector('.doc-viewer-body');
+    if (record.attachment) {
+        const att = docViewerAttachmentUrl(record.attachment);
+        const section = document.createElement('section');
+        section.className = 'doc-viewer-page';
+        let attHtml = '';
+        if (att && att.kind === 'pdf') {
+            modal._docViewerUrls.push(att.url);
+            attHtml = `<iframe class="doc-viewer-attach-frame" src="${att.url}" title="Attachment PDF"></iframe>`;
+        } else if (att && att.kind === 'image') {
+            attHtml = `<img class="doc-viewer-attach-img" src="${att.url}" alt="Attachment">`;
+        } else if (att) {
+            modal._docViewerUrls.push(att.url);
+            attHtml = `<div class="doc-viewer-attach-fallback"><p>This attachment type cannot be previewed here.</p><a class="template-preview-btn template-preview-btn-primary" href="${att.url}" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Open Attachment</a></div>`;
+        } else {
+            attHtml = `<div class="doc-viewer-attach-fallback"><p>Attachment could not be loaded for preview.</p></div>`;
+        }
+        section.innerHTML = `<div class="doc-viewer-page-head"><i class="fas fa-paperclip"></i> Attachment</div>${attHtml}`;
+        body.appendChild(section);
+    }
+
+    const pages = modal.querySelectorAll('.doc-viewer-page');
+    const label = modal.querySelector('.doc-viewer-page-label');
+    if (label) label.textContent = 'Page 1 of ' + pages.length;
+
+    modal._onScroll = () => {
+        let idx = 0;
+        pages.forEach((sec, i) => {
+            if (sec.getBoundingClientRect().top <= body.getBoundingClientRect().top + 80) idx = i;
+        });
+        modal._pageIndex = idx;
+        if (label) label.textContent = 'Page ' + (idx + 1) + ' of ' + pages.length;
+    };
+    body.addEventListener('scroll', modal._onScroll, { passive: true });
+
+    modal._onResize = () => fitDocViewerSheet();
+    window.addEventListener('resize', modal._onResize);
+    modal._onKey = (e) => { if (e.key === 'Escape') window.closeInvoiceViewer(); };
+    document.addEventListener('keydown', modal._onKey);
+
+    modal.addEventListener('click', (e) => { if (e.target === modal) window.closeInvoiceViewer(); });
+
+    requestAnimationFrame(fitDocViewerSheet);
 }
 
 
@@ -11405,6 +12019,99 @@ window.deleteSupplier = async (id) => {
 
 
 // Expense CRUD
+// ─── Expense Lines (multiple expenses in one voucher) ───
+const EXP_LINE_PAYMENTS = ['', 'Cash', 'UPI', 'Bank Transfer', 'Cheque', 'Credit Card', 'Debit Card', 'Petty Cash', 'Advance'];
+
+function expenseLinesSectionHtml(prefix) {
+    return `
+            <div class="form-group">
+                <label>Expense Lines <span class="label-optional">(Add expenses here — the voucher lists each line)</span></label>
+                <div style="overflow-x: auto;">
+                    <table class="exp-lines-table">
+                        <thead><tr><th>Date</th><th>Category</th><th>Description</th><th>Vendor / Payee</th><th>Ref #</th><th>Employee</th><th>Payment By</th><th>Amount (₹)</th><th></th></tr></thead>
+                        <tbody id="${prefix}-lines-body"></tbody>
+                    </table>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 0.5rem;">
+                    <button type="button" class="btn-secondary" onclick="addExpenseLineRow('${prefix}-lines-body')"><i class="fas fa-plus"></i> Add Expense Line</button>
+                    <span style="font-size: 0.85rem; font-weight: 600;">Lines Total: ₹ <span id="${prefix}-lines-total">0.00</span></span>
+                </div>
+            </div>`;
+}
+
+function addExpenseLineRow(tbodyId, line) {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
+    line = line || {};
+    const catOpts = `<option value="">- Select -</option>` + state.expenseCategories.map(c => `<option value="${escapeHtml(c)}" ${c === line.category ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('');
+    const payOpts = EXP_LINE_PAYMENTS.map(o => `<option value="${o}" ${o === (line.paymentBy || '') ? 'selected' : ''}>${o || '- Select -'}</option>`).join('');
+    const tr = document.createElement('tr');
+    tr.className = 'exp-line-row';
+    tr.innerHTML = `
+        <td><input type="date" class="exp-line-date" value="${escapeHtml(line.date || new Date().toISOString().split('T')[0])}"></td>
+        <td><select class="exp-line-cat">${catOpts}</select></td>
+        <td><input type="text" class="exp-line-desc" placeholder="Description" value="${escapeHtml(line.description || '')}"></td>
+        <td><input type="text" class="exp-line-vendor" placeholder="Vendor / Payee" value="${escapeHtml(line.vendor || '')}"></td>
+        <td><input type="text" class="exp-line-ref" placeholder="Ref #" value="${escapeHtml(line.reference || '')}"></td>
+        <td><input type="text" class="exp-line-employee" placeholder="Employee" value="${escapeHtml(line.employeeName || '')}"></td>
+        <td><select class="exp-line-pay">${payOpts}</select></td>
+        <td><input type="number" class="exp-line-amount" step="0.01" min="0" placeholder="0.00" value="${line.amount != null ? line.amount : ''}" oninput="updateExpenseLinesTotal('${tbodyId}')"></td>
+        <td><button type="button" class="action-btn delete-btn" onclick="removeExpenseLineRow(this,'${tbodyId}')"><i class="fas fa-times"></i></button></td>`;
+    tbody.appendChild(tr);
+    updateExpenseLinesTotal(tbodyId);
+}
+
+function removeExpenseLineRow(btn, tbodyId) {
+    const tr = btn.closest('tr');
+    if (tr) tr.remove();
+    updateExpenseLinesTotal(tbodyId);
+}
+
+function collectExpenseLines(tbodyId) {
+    const tbody = document.getElementById(tbodyId);
+    if (!tbody) return [];
+    const lines = [];
+    tbody.querySelectorAll('tr.exp-line-row').forEach(tr => {
+        const g = sel => { const el = tr.querySelector(sel); return el ? el.value.trim() : ''; };
+        const amtEl = tr.querySelector('.exp-line-amount');
+        const amount = amtEl ? (parseFloat(amtEl.value) || 0) : 0;
+        const line = {
+            date: g('.exp-line-date'),
+            category: g('.exp-line-cat'),
+            description: g('.exp-line-desc'),
+            vendor: g('.exp-line-vendor'),
+            reference: g('.exp-line-ref'),
+            employeeName: g('.exp-line-employee'),
+            paymentBy: g('.exp-line-pay'),
+            amount
+        };
+        if (amount > 0 || line.description || line.category || line.vendor) lines.push(line);
+    });
+    return lines;
+}
+
+function updateExpenseLinesTotal(tbodyId) {
+    const lines = collectExpenseLines(tbodyId);
+    const total = lines.reduce((s, l) => s + l.amount, 0);
+    const span = document.getElementById(tbodyId.replace(/body$/, 'total'));
+    if (span) span.textContent = total.toLocaleString('en-IN', { minimumFractionDigits: 2 });
+    return total;
+}
+
+// Derive the expense record's headline fields from its lines; amount = lines total
+function applyExpenseLinesToRecord(record, lines) {
+    const total = lines.reduce((s, l) => s + l.amount, 0);
+    record.lines = lines;
+    record.amount = total;
+    record.description = lines.length === 1
+        ? (lines[0].description || lines[0].category || record.category || '')
+        : (lines.map(l => l.description || l.category).filter(Boolean).join(' | ') || record.category || '');
+    record.vendor = (lines.find(l => l.vendor) || {}).vendor || '';
+    record.reference = (lines.find(l => l.reference) || {}).reference || '';
+    record.paymentBy = (lines.find(l => l.paymentBy) || {}).paymentBy || '';
+    return total;
+}
+
 window.openAddExpenseModal = () => {
     const categoryOptions = state.expenseCategories.map(cat => `<option value="${cat}">${cat}</option>`).join('');
     const content = `
@@ -11422,32 +12129,11 @@ window.openAddExpenseModal = () => {
                 </div>
                 <div class="form-group"><label>Date</label><input type="date" id="exp-date" value="${new Date().toISOString().split('T')[0]}" required></div>
             </div>
-            <div class="form-group"><label>Description</label><input type="text" id="exp-desc" placeholder="Expense description..." required></div>
-            <div class="form-row">
-                <div class="form-group"><label>Amount (₹)</label><input type="number" id="exp-amount" step="0.01" min="0" placeholder="0.00" required></div>
-                <div class="form-group"><label>Advance Given (₹)</label><input type="number" id="exp-advance" step="0.01" min="0" placeholder="0.00" value="0"></div>
-            </div>
             <div class="form-row">
                 <div class="form-group"><label>Employee Name</label><input type="text" id="exp-employee" placeholder="Employee who made expense"></div>
-                <div class="form-group">
-                    <label>Payment Done By</label>
-                    <select id="exp-payment-by">
-                        <option value="">- Select -</option>
-                        <option value="Cash">Cash</option>
-                        <option value="UPI">UPI</option>
-                        <option value="Bank Transfer">Bank Transfer</option>
-                        <option value="Cheque">Cheque</option>
-                        <option value="Credit Card">Credit Card</option>
-                        <option value="Debit Card">Debit Card</option>
-                        <option value="Petty Cash">Petty Cash</option>
-                        <option value="Advance">From Advance</option>
-                    </select>
-                </div>
+                <div class="form-group"><label>Advance Given (₹) <span class="label-optional">(Optional)</span></label><input type="number" id="exp-advance" step="0.01" min="0" placeholder="0.00"></div>
             </div>
-            <div class="form-row">
-                <div class="form-group"><label>Vendor / Payee <span class="label-optional">(Optional)</span></label><input type="text" id="exp-vendor" placeholder="Vendor or payee name"></div>
-                <div class="form-group"><label>Reference # <span class="label-optional">(Optional)</span></label><input type="text" id="exp-ref" placeholder="Bill/Invoice reference number"></div>
-            </div>
+            ${expenseLinesSectionHtml('exp')}
             <div class="form-group">
                 <label>Receipt Attachment <span class="label-optional">(Optional)</span></label>
                 <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -11464,6 +12150,7 @@ window.openAddExpenseModal = () => {
         </form>
     `;
     openModal('Add New Expense', content);
+    addExpenseLineRow('exp-lines-body');
     document.getElementById('expense-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const action = e.target.dataset.action || 'save';
@@ -11472,16 +12159,19 @@ window.openAddExpenseModal = () => {
             _id: id,
             id: id,
             category: document.getElementById('exp-cat').value,
-            description: document.getElementById('exp-desc').value,
-            amount: parseFloat(document.getElementById('exp-amount').value),
-            advance: parseFloat(document.getElementById('exp-advance').value) || 0,
             employeeName: document.getElementById('exp-employee').value.trim(),
-            paymentBy: document.getElementById('exp-payment-by').value,
             date: document.getElementById('exp-date').value,
-            vendor: document.getElementById('exp-vendor').value.trim(),
-            reference: document.getElementById('exp-ref').value.trim(),
+            advance: Math.max(parseFloat(document.getElementById('exp-advance')?.value) || 0, 0),
             attachment: null
         };
+
+        // Expenses are entered through the lines table; amount = lines total
+        const expLines = collectExpenseLines('exp-lines-body');
+        if (!expLines.length || expLines.reduce((s, l) => s + l.amount, 0) <= 0) {
+            showToast('Please add at least one expense line with an amount', 'error');
+            return;
+        }
+        applyExpenseLinesToRecord(newExpense, expLines);
 
         // Handle attachment
         const fileInput = document.getElementById('exp-attachment');
@@ -11534,24 +12224,11 @@ window.openEditExpenseModal = (id) => {
                 </div>
                 <div class="form-group"><label>Date</label><input type="date" id="edit-exp-date" value="${expense.date}" required></div>
             </div>
-            <div class="form-group"><label>Description</label><input type="text" id="edit-exp-desc" value="${expense.description}" required></div>
-            <div class="form-row">
-                <div class="form-group"><label>Amount (₹)</label><input type="number" id="edit-exp-amount" step="0.01" min="0" value="${expense.amount}" required></div>
-                <div class="form-group"><label>Advance Given (₹)</label><input type="number" id="edit-exp-advance" step="0.01" min="0" value="${expense.advance || 0}"></div>
-            </div>
             <div class="form-row">
                 <div class="form-group"><label>Employee Name</label><input type="text" id="edit-exp-employee" value="${expense.employeeName || ''}" placeholder="Employee who made expense"></div>
-                <div class="form-group">
-                    <label>Payment Done By</label>
-                    <select id="edit-exp-payment-by">
-                        ${paymentOptions}
-                    </select>
-                </div>
+                <div class="form-group"><label>Advance Given (₹) <span class="label-optional">(Optional)</span></label><input type="number" id="edit-exp-advance" step="0.01" min="0" placeholder="0.00" value="${Number(expense.advance) > 0 ? expense.advance : ''}"></div>
             </div>
-                <div class="form-row">
-                <div class="form-group"><label>Vendor / Payee <span class="label-optional">(Optional)</span></label><input type="text" id="edit-exp-vendor" value="${expense.vendor || ''}" placeholder="Vendor or payee name"></div>
-                <div class="form-group"><label>Reference # <span class="label-optional">(Optional)</span></label><input type="text" id="edit-exp-ref" value="${expense.reference || ''}" placeholder="Bill/Invoice reference number"></div>
-            </div>
+            ${expenseLinesSectionHtml('edit-exp')}
             <input type="hidden" id="edit-exp-remove-attachment" value="false">
             <div class="form-group" id="edit-exp-attachment-block">
                 <label>Receipt Attachment <span class="label-optional">(Optional)</span></label>
@@ -11581,6 +12258,16 @@ window.openEditExpenseModal = (id) => {
         </form>
     `;
     openModal('Edit Expense', content);
+    if (Array.isArray(expense.lines) && expense.lines.length) {
+        expense.lines.forEach(l => addExpenseLineRow('edit-exp-lines-body', l));
+    } else {
+        addExpenseLineRow('edit-exp-lines-body', {
+            date: expense.date || '', category: expense.category || '', description: expense.description || '',
+            vendor: expense.vendor || '', reference: expense.reference || '', employeeName: expense.employeeName || '',
+            paymentBy: expense.paymentBy || '', amount: expense.amount
+        });
+    }
+    updateExpenseLinesTotal('edit-exp-lines-body');
     document.getElementById('edit-expense-form').addEventListener('submit', handleExpenseUpdate);
 };
 
@@ -11590,15 +12277,18 @@ async function handleExpenseUpdate(e) {
     const id = document.getElementById('edit-exp-id').value;
     const updatedExpense = {
         category: document.getElementById('edit-exp-cat').value,
-        description: document.getElementById('edit-exp-desc').value,
-        amount: parseFloat(document.getElementById('edit-exp-amount').value),
-        advance: parseFloat(document.getElementById('edit-exp-advance').value) || 0,
         employeeName: document.getElementById('edit-exp-employee').value.trim(),
-        paymentBy: document.getElementById('edit-exp-payment-by').value,
         date: document.getElementById('edit-exp-date').value,
-        vendor: document.getElementById('edit-exp-vendor').value.trim(),
-        reference: document.getElementById('edit-exp-ref').value.trim()
+        advance: Math.max(parseFloat(document.getElementById('edit-exp-advance')?.value) || 0, 0)
     };
+
+    // Expenses are entered through the lines table; amount = lines total
+    const editLines = collectExpenseLines('edit-exp-lines-body');
+    if (!editLines.length || editLines.reduce((s, l) => s + l.amount, 0) <= 0) {
+        showToast('Please add at least one expense line with an amount', 'error');
+        return;
+    }
+    applyExpenseLinesToRecord(updatedExpense, editLines);
 
     // Handle attachment
     const fileInput = document.getElementById('edit-exp-attachment');
@@ -11635,7 +12325,7 @@ async function handleExpenseUpdate(e) {
     }
 }
 
-// Generate and download an expense receipt PDF using company profile data
+// Generate and download an expense receipt/voucher PDF using the template selected in Template Management
 async function generateExpenseReceipt(expense, returnBlob = false) {
     // Resolve expense by id if a string id was passed (e.g. from table actions)
     if (typeof expense === 'string') {
@@ -11645,30 +12335,11 @@ async function generateExpenseReceipt(expense, returnBlob = false) {
             return returnBlob ? null : undefined;
         }
     }
-    const comp = state.company || {};
-    const resolved = resolveDocTemplate('expense_voucher');
-
-    const amountVal = parseFloat(expense.amount || 0);
-    const data = {
-        company: comp,
-        title: 'Expense Receipt',
-        no: expense.expenseNo || `EXP-${expense.id}`,
-        date: expense.date || new Date().toISOString().split('T')[0],
-        vendor: expense.vendor || '-',
-        category: expense.category || '-',
-        reference: expense.reference || '-',
-        employee: expense.employeeName || '-',
-        payment: expense.paymentMode || expense.paymentBy || '-',
-        advanceText: expense.advance ? `₹ ${parseAmount(expense.advance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹ 0.00',
-        description: expense.description || '-',
-        amountText: `₹ ${parseAmount(expense.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-        attachment: expense.attachment || '',
-        terms: `Amount in words: ${amountToWords(amountVal)}`
-    };
-
-    const sheet = buildReceiptSheet(data, resolved.design);
-    return renderSheetToPDF(sheet, resolved.design, {
-        filename: `Expense_Receipt_${(expense.expenseNo || `EXP-${expense.id}`).replace(/[\\/:*?"<>|]/g, '-')}.pdf`,
+    try { await loadTemplateSettings(); } catch (_) {}
+    const built = buildExpenseVoucherSheet(expense);
+    return renderSheetToPDF(built.sheet, built.design, {
+        filename: built.kind === 'voucher' ? `Expense-Debit-Voucher-${built.no}.pdf` : `Expense_Receipt_${built.no}.pdf`,
+        orientation: docOrientation(built.design),
         returnBlob: !!returnBlob
     });
 }
@@ -11681,18 +12352,31 @@ let currentVoucherDesign = null;
 let currentVoucherKind = null;
 let currentVoucherNo = '';
 
-window.generateExpenseDebitVoucher = async (expenseId) => {
-    const expense = state.expenses.find(e => e.id === expenseId || e._id === expenseId);
-    if (!expense) {
-        showToast('Expense not found', 'error');
-        return;
-    }
+function buildExpenseVoucherSheet(expense) {
     const comp = state.company || {};
     const resolved = resolveDocTemplate('expense_voucher');
     const kind = docKindFor('expense_voucher', resolved.basePresetId);
 
-    const paidTo = expense.vendor || expense.employeeName || '-';
-    const amount = Number(expense.amount || 0);
+    const rawLines = Array.isArray(expense.lines) ? expense.lines.filter(l => l && Number(l.amount) > 0) : [];
+    const voucherLines = rawLines.map(l => {
+        const a = Number(l.amount) || 0;
+        const rs = Math.floor(a);
+        const ps = Math.round((a - rs) * 100);
+        const particulars = [
+            l.date || '',
+            l.category || '',
+            l.description || '',
+            l.vendor ? `Vendor: ${l.vendor}` : '',
+            l.reference ? `Ref: ${l.reference}` : '',
+            l.employeeName ? `Employee: ${l.employeeName}` : '',
+            l.paymentBy ? `Payment: ${l.paymentBy}` : ''
+        ].filter(Boolean).join(' — ');
+        return { particulars: particulars || '-', amountRs: rs.toLocaleString('en-IN'), amountPs: String(ps).padStart(2, '0'), amount: a, vendor: l.vendor || '' };
+    });
+    const paidTo = expense.vendor || expense.employeeName || ([...new Set(voucherLines.map(l => l.vendor).filter(Boolean))].join(', ') || (voucherLines.length ? 'Multiple payees' : '-'));
+    const amount = voucherLines.length ? voucherLines.reduce((s, l) => s + l.amount, 0) : Number(expense.amount || 0);
+    const advanceAmount = Number(expense.advance || 0);
+    const netAmount = Math.max(amount - advanceAmount, 0);
     const amtRupees = Math.floor(amount);
     const amtPaise = Math.round((amount - amtRupees) * 100);
     const particulars = [
@@ -11708,13 +12392,15 @@ window.generateExpenseDebitVoucher = async (expenseId) => {
             title: 'Debit Voucher',
             voucherNo: expense.expenseNo || `EXP-${expense.id}`,
             date: expense.date || new Date().toISOString().split('T')[0],
-            account: expense.category || '-',
+            account: expense.category || (voucherLines.length ? 'Multiple Expenses' : '-'),
+            advance: advanceAmount,
             paidTo,
             particulars: particulars || '-',
+            lines: voucherLines,
             amountRs: amtRupees.toLocaleString('en-IN'),
             amountPs: String(amtPaise).padStart(2, '0'),
-            totalText: `₹ ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
-            words: amountToWords(amount),
+            totalText: `₹ ${netAmount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
+            words: amountToWords(netAmount),
             cashier: '', approved: '', receiver: ''
         }, resolved.design);
     } else {
@@ -11729,12 +12415,24 @@ window.generateExpenseDebitVoucher = async (expenseId) => {
             employee: expense.employeeName || '-',
             payment: expense.paymentMode || expense.paymentBy || '-',
             advanceText: Number(expense.advance || 0) > 0 ? `₹ ${Number(expense.advance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}` : '₹ 0.00',
-            description: expense.description || '-',
+            description: voucherLines.length ? voucherLines.map(l => `${l.particulars} — ₹ ${l.amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`).join('\n') : expense.description || '-',
             amountText: `₹ ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`,
             attachment: expense.attachment || '',
             terms: expense.terms || ''
         }, resolved.design);
     }
+
+    const cleanNo = (expense.expenseNo || `EXP-${expense.id}`).replace(/[\\/:*?"<>|]/g, '-');
+    return { sheet, design: resolved.design, kind, no: cleanNo, expenseNo: expense.expenseNo || `EXP-${expense.id}` };
+}
+
+window.generateExpenseDebitVoucher = async (expenseId) => {
+    const expense = state.expenses.find(e => e.id === expenseId || e._id === expenseId);
+    if (!expense) {
+        showToast('Expense not found', 'error');
+        return;
+    }
+    const { sheet, design, kind, no } = buildExpenseVoucherSheet(expense);
 
     const preview = document.getElementById('expense-debit-voucher-preview');
     const content = document.getElementById('dv-preview-content');
@@ -11745,9 +12443,9 @@ window.generateExpenseDebitVoucher = async (expenseId) => {
     content.innerHTML = '';
     content.appendChild(sheet);
     currentVoucherSheet = sheet;
-    currentVoucherDesign = resolved.design;
+    currentVoucherDesign = design;
     currentVoucherKind = kind;
-    currentVoucherNo = (expense.expenseNo || `EXP-${expense.id}`).replace(/[\\/:*?"<>|]/g, '-');
+    currentVoucherNo = no;
     preview.classList.remove('hidden');
 };
 
@@ -11770,7 +12468,7 @@ window.downloadDebitVoucherPDF = async () => {
         const sheet = currentVoucherSheet.cloneNode(true);
         await renderSheetToPDF(sheet, currentVoucherDesign, {
             filename: `Expense-Debit-Voucher-${currentVoucherNo}.pdf`,
-            orientation: currentVoucherKind === 'voucher' ? 'landscape' : 'portrait'
+            orientation: docOrientation(currentVoucherDesign)
         });
     } catch (e) {
         console.error('Failed to download debit voucher PDF:', e);
@@ -11783,8 +12481,135 @@ window.printDebitVoucher = () => {
         showToast('No voucher preview to print', 'error');
         return;
     }
-    printDocumentSheet(currentVoucherSheet, currentVoucherDesign, 'Expense Debit Voucher', currentVoucherKind === 'voucher' ? 'landscape' : 'portrait');
+    printDocumentSheet(currentVoucherSheet, currentVoucherDesign, 'Expense Debit Voucher', docOrientation(currentVoucherDesign));
 };
+
+// Expense voucher viewer — voucher/receipt page first, attachment as the next page (same pattern as Sale/Purchase viewer)
+window.downloadViewerExpenseVoucher = async () => {
+    const modal = document.getElementById('invoice-viewer-modal');
+    if (!modal || !modal._sheet) return;
+    try {
+        const sheet = modal._sheet.cloneNode(true);
+        await renderSheetToPDF(sheet, modal._design, {
+            filename: modal._voucherKind === 'voucher' ? `Expense-Debit-Voucher-${modal._voucherNo}.pdf` : `Expense_Receipt_${modal._voucherNo}.pdf`,
+            orientation: docOrientation(modal._design)
+        });
+        showToast('PDF downloaded');
+    } catch (e) {
+        console.error('Failed to download expense voucher PDF:', e);
+        showToast('Failed to generate PDF', 'error');
+    }
+};
+
+async function openExpenseVoucherViewer(expenseId) {
+    try { await loadTemplateSettings(); } catch (_) {}
+    const expense = state.expenses.find(e => e.id === expenseId || e._id === expenseId);
+    if (!expense) {
+        showToast('Expense not found', 'error');
+        return;
+    }
+    let built;
+    try {
+        built = buildExpenseVoucherSheet(expense);
+    } catch (e) {
+        console.error('Expense voucher viewer failed', e);
+        showToast('Failed to open voucher viewer', 'error');
+        return;
+    }
+    const { sheet, design, kind, no } = built;
+    const isVoucher = kind === 'voucher';
+    const docLabel = isVoucher ? 'Debit Voucher' : 'Expense Receipt';
+    const titleText = `Expense ${docLabel} ${built.expenseNo}`;
+
+    const existing = document.getElementById('invoice-viewer-modal');
+    if (existing) existing.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'invoice-viewer-modal';
+    modal.className = 'template-preview-modal doc-viewer-modal';
+    modal.innerHTML = `
+        <div class="template-preview-box doc-viewer-box">
+            <div class="template-preview-header doc-viewer-head">
+                <h3><i class="fas fa-eye"></i> ${escapeHtml(titleText)}</h3>
+                <div class="template-preview-actions doc-viewer-actions">
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="docViewerGoToPage(-1)"><i class="fas fa-chevron-left"></i> Prev</button>
+                    <span class="doc-viewer-page-label">Page 1 of 1</span>
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="docViewerGoToPage(1)">Next <i class="fas fa-chevron-right"></i></button>
+                    <button type="button" class="template-preview-btn template-preview-btn-primary" onclick="downloadViewerExpenseVoucher()"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                    <button type="button" class="template-preview-btn template-preview-btn-primary" onclick="printViewerInvoice()"><i class="fas fa-print"></i> Print</button>
+                    <button type="button" class="template-preview-btn template-preview-btn-secondary" onclick="closeInvoiceViewer()"><i class="fas fa-times"></i> Close</button>
+                </div>
+            </div>
+            <div class="template-preview-body doc-viewer-body">
+                <section class="doc-viewer-page">
+                    <div class="doc-viewer-page-head"><i class="fas fa-file-invoice-dollar"></i> Page 1 — ${docLabel} ${escapeHtml(built.expenseNo)}</div>
+                    <div class="doc-viewer-sheet-host" style="padding:${design.layout.pageMarginMm}mm;"></div>
+                </section>
+            </div>
+        </div>`;
+    document.body.appendChild(modal);
+
+    modal._sheet = sheet;
+    modal._design = design;
+    modal._title = titleText;
+    modal._voucherKind = kind;
+    modal._voucherNo = no;
+    modal._pageIndex = 0;
+    modal._docViewerUrls = [];
+
+    const host = modal.querySelector('.doc-viewer-sheet-host');
+    // Keep the expense receipt/voucher sheet inside the preview page: cap its
+    // width at the host width (voucher sheets are fixed A4 width and would
+    // otherwise overflow narrower preview pages) and centre it.
+    sheet.style.maxWidth = '100%';
+    sheet.style.marginLeft = 'auto';
+    sheet.style.marginRight = 'auto';
+    host.appendChild(sheet);
+
+    const body = modal.querySelector('.doc-viewer-body');
+    if (expense.attachment) {
+        const att = docViewerAttachmentUrl(expense.attachment);
+        const section = document.createElement('section');
+        section.className = 'doc-viewer-page';
+        let attHtml = '';
+        if (att && att.kind === 'pdf') {
+            modal._docViewerUrls.push(att.url);
+            attHtml = `<iframe class="doc-viewer-attach-frame" src="${att.url}" title="Attachment PDF"></iframe>`;
+        } else if (att && att.kind === 'image') {
+            attHtml = `<img class="doc-viewer-attach-img" src="${att.url}" alt="Attachment">`;
+        } else if (att) {
+            modal._docViewerUrls.push(att.url);
+            attHtml = `<div class="doc-viewer-attach-fallback"><p>This attachment type cannot be previewed here.</p><a class="template-preview-btn template-preview-btn-primary" href="${att.url}" target="_blank" rel="noopener"><i class="fas fa-external-link-alt"></i> Open Attachment</a></div>`;
+        } else {
+            attHtml = `<div class="doc-viewer-attach-fallback"><p>Attachment could not be loaded for preview.</p></div>`;
+        }
+        section.innerHTML = `<div class="doc-viewer-page-head"><i class="fas fa-paperclip"></i> Attachment</div>${attHtml}`;
+        body.appendChild(section);
+    }
+
+    const pages = modal.querySelectorAll('.doc-viewer-page');
+    const label = modal.querySelector('.doc-viewer-page-label');
+    if (label) label.textContent = 'Page 1 of ' + pages.length;
+
+    modal._onScroll = () => {
+        let idx = 0;
+        pages.forEach((sec, i) => {
+            if (sec.getBoundingClientRect().top <= body.getBoundingClientRect().top + 80) idx = i;
+        });
+        modal._pageIndex = idx;
+        if (label) label.textContent = 'Page ' + (idx + 1) + ' of ' + pages.length;
+    };
+    body.addEventListener('scroll', modal._onScroll, { passive: true });
+
+    modal._onResize = () => fitDocViewerSheet();
+    window.addEventListener('resize', modal._onResize);
+    modal._onKey = (e) => { if (e.key === 'Escape') window.closeInvoiceViewer(); };
+    document.addEventListener('keydown', modal._onKey);
+
+    modal.addEventListener('click', (e) => { if (e.target === modal) window.closeInvoiceViewer(); });
+
+    requestAnimationFrame(fitDocViewerSheet);
+}
 
 
 window.removeExpenseAttachment = (id) => {
@@ -13655,7 +14480,15 @@ window.exportInvoiceToWord = async (id, type = 'Sales') => {
         const comp = inv.comp;
         const party = inv.party;
         const items = inv.items;
+        try { await loadTemplateSettings(); } catch (_) {}
+        const _resolved = resolveDocTemplate(isPurchase ? 'purchase_invoice' : 'sales_invoice');
+        const _design = _resolved.design;
+        const _c = _design.colors, _f = _design.fonts, _b = _design.borders, _hd = (_design.table && _design.table.headings) || {};
+        const _font = DOC_FONT_STACKS[_f.family] || DOC_FONT_STACKS.Inter;
+        const _borderCol = _c.border;
         const title = isPurchase ? 'PURCHASE BILL' : (inv.billType === 'Non-GST Bill' ? 'INVOICE' : 'TAX INVOICE');
+        const partyGstin = String(party.gstin || party.gstNumber || '').trim();
+        const showPartyGstin = inv.billType !== 'Non-GST Bill' && !!partyGstin && partyGstin.toUpperCase() !== 'N/A';
 
         const htmlDoc = `<!DOCTYPE html>
 <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
@@ -13673,16 +14506,17 @@ window.exportInvoiceToWord = async (id, type = 'Sales') => {
 <![endif]-->
 <style>
 @page { size: 210mm 297mm; margin: 15mm; }
-body { font-family: 'Segoe UI', Calibri, Arial, sans-serif; color: #1e293b; font-size: 9.5pt; line-height: 1.4; margin: 0; padding: 0; }
-.title { text-align: center; font-size: 16pt; font-weight: bold; margin-bottom: 12px; text-transform: uppercase; color: #0f172a; }
-table { width: 100%; border-collapse: collapse; border: 1px solid #94a3b8; margin-bottom: 0px; }
-th, td { border: 1px solid #94a3b8; padding: 6px 8px; font-size: 9pt; }
-th { background-color: #f1f5f9; font-weight: bold; text-align: center; color: #334155; }
-.header-box { background-color: #f8fafc; }
+body { font-family: ${_font}; color: ${_c.text}; font-size: ${_f.bodySize}pt; line-height: 1.4; margin: 0; padding: 0; }
+.title { text-align: center; font-size: ${_f.titleSize}pt; font-weight: ${_f.titleWeight}; margin-bottom: 12px; text-transform: uppercase; color: ${_c.title}; border-bottom: 2px solid ${_c.accent}; padding-bottom: 4px; }
+table { width: 100%; border-collapse: collapse; border: 1px solid ${_borderCol}; margin-bottom: 0px; }
+th, td { border: 1px solid ${_borderCol}; padding: 6px 8px; font-size: ${_f.tableSize}pt; }
+th { background-color: ${_c.tableHeaderBg}; font-weight: ${_f.headerWeight}; text-align: center; color: ${_c.tableHeaderText}; }
+.header-box { background-color: ${_c.headerBg}; }
 .bold { font-weight: bold; }
 .right { text-align: right; }
 .center { text-align: center; }
-.section-head { background-color: #e2e8f0; font-weight: bold; padding: 4px 8px; text-transform: uppercase; font-size: 8.5pt; color: #334155; margin-bottom: 4px; }
+.section-head { background-color: ${_c.sectionBg}; font-weight: bold; padding: 4px 8px; text-transform: uppercase; font-size: 8.5pt; color: ${_c.text}; margin-bottom: 4px; }
+.total-row { background-color: ${_c.totalBg}; color: ${_c.totalText}; }
 </style>
 </head>
 <body>
@@ -13691,7 +14525,7 @@ th { background-color: #f1f5f9; font-weight: bold; text-align: center; color: #3
 <table>
   <tr class="header-box">
     <td style="width: 50%; vertical-align: top; border-bottom: none;">
-      <div style="font-size: 14pt; font-weight: bold; color: #0f172a;">${comp.name || 'Company Name'}</div>
+      <div style="font-size: ${_f.companySize}pt; font-weight: ${_f.companyWeight}; color: ${_c.title};">${comp.name || 'Company Name'}</div>
     </td>
     <td style="width: 50%; vertical-align: top; text-align: right; border-bottom: none;">
       <div style="font-weight: bold; font-size: 11pt; color: #1e293b;">${comp.legalName || comp.name || ''}</div>
@@ -13709,7 +14543,7 @@ th { background-color: #f1f5f9; font-weight: bold; text-align: center; color: #3
       <div class="section-head">Bill To</div>
       <div class="bold" style="font-size: 10.5pt; margin: 3px 0;">${party.name || 'N/A'}</div>
       <div>${(party.address || 'N/A').replace(/\r?\n/g, '<br>')}</div>
-      ${inv.billType !== 'Non-GST Bill' ? `<div>GSTIN: ${party.gstin || 'N/A'}</div>` : ''}
+      ${showPartyGstin ? `<div>GSTIN: ${partyGstin}</div>` : ''}
       <div>State: ${party.state || 'N/A'}</div>
     </td>
     ${inv.shipTo ? `
@@ -13730,13 +14564,13 @@ th { background-color: #f1f5f9; font-weight: bold; text-align: center; color: #3
 <table>
   <thead>
     <tr>
-      <th style="width: 5%;">#</th>
-      <th style="width: 38%; text-align: left;">Description of Goods</th>
-      <th style="width: 12%;">HSN/SAC</th>
-      <th style="width: 8%;">Qty</th>
-      <th style="width: 12%;">Rate (₹)</th>
-      ${inv.billType === 'Non-GST Bill' ? '' : (inv.gstType === 'Local' ? '<th style="width: 8%;">CGST %</th><th style="width: 8%;">SGST %</th>' : '<th style="width: 10%;">IGST %</th>')}
-      <th style="width: 15%;">Amount (₹)</th>
+      <th style="width: 5%;">${_hd.serial || '#'}</th>
+      <th style="width: 38%; text-align: left;">${_hd.description || 'Description of Goods'}</th>
+      <th style="width: 12%;">${_hd.hsn || 'HSN/SAC'}</th>
+      <th style="width: 8%;">${_hd.qty || 'Qty'}</th>
+      <th style="width: 12%;">${_hd.rate || 'Rate'} (₹)</th>
+      ${inv.billType === 'Non-GST Bill' ? '' : (inv.gstType === 'Local' ? `<th style="width: 8%;">${_hd.cgst || 'CGST'} %</th><th style="width: 8%;">${_hd.sgst || 'SGST'} %</th>` : `<th style="width: 10%;">${_hd.igst || 'IGST'} %</th>`)}
+      <th style="width: 15%;">${_hd.amount || 'Amount'} (₹)</th>
     </tr>
   </thead>
   <tbody>
@@ -13778,7 +14612,7 @@ th { background-color: #f1f5f9; font-weight: bold; text-align: center; color: #3
           <span>IGST:</span> <strong>₹ ${inv.tax.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
         </div>
       `) : ''}
-      <div style="display: flex; justify-content: space-between; font-size: 11pt; border-top: 2px solid #94a3b8; padding-top: 4px; margin-top: 4px;">
+      <div style="display: flex; justify-content: space-between; font-size: 11pt; border-top: 2px solid ${_borderCol}; padding-top: 4px; margin-top: 4px; background-color: ${_c.totalBg}; color: ${_c.totalText};">
         <span><strong>Total:</strong></span> <strong>₹ ${inv.total.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
       </div>
     </td>
@@ -13879,6 +14713,9 @@ window.exportInvoiceToExcel = (id, type = 'Sales') => {
         const isLocal = inv.gstType === 'Local';
         const isGST = inv.billType !== 'Non-GST Bill';
         const title = isPurchase ? 'PURCHASE BILL' : (isGST ? 'TAX INVOICE' : 'INVOICE');
+        const partyGstin = String(party.gstin || party.gstNumber || '').trim();
+        const showPartyGstin = !!partyGstin && partyGstin.toUpperCase() !== 'N/A';
+        const _xhd = (resolveDocTemplate(isPurchase ? 'purchase_invoice' : 'sales_invoice').design.table || {}).headings || {};
 
         const aoa = [];
         aoa.push([title]);
@@ -13892,7 +14729,11 @@ window.exportInvoiceToExcel = (id, type = 'Sales') => {
         aoa.push(['BILL TO:', '', '', '', 'INVOICE DETAILS:']);
         aoa.push(['Name:', party.name || 'N/A', '', '', 'Invoice No:', inv.no]);
         aoa.push(['Address:', (party.address || 'N/A').replace(/\r?\n/g, ', '), '', '', 'Date:', inv.date]);
-        aoa.push(['GSTIN:', party.gstin || 'N/A', '', '', 'Place of Supply:', inv.supplyState]);
+        if (showPartyGstin) {
+            aoa.push(['GSTIN:', partyGstin, '', '', 'Place of Supply:', inv.supplyState]);
+        } else {
+            aoa.push(['', '', '', '', 'Place of Supply:', inv.supplyState]);
+        }
         aoa.push(['State:', party.state || 'N/A', '', '', 'Payment Mode:', inv.paymentMode || 'N/A']);
         if (inv.shipTo) {
             aoa.push(['SHIP TO:', inv.shipTo.replace(/\r?\n/g, ', ')]);
@@ -13901,7 +14742,7 @@ window.exportInvoiceToExcel = (id, type = 'Sales') => {
 
         // Items Table Header
         if (!isGST) {
-            aoa.push(['#', 'Description of Goods', 'HSN/SAC', 'Qty', 'Rate (₹)', 'Amount (₹)']);
+            aoa.push([_xhd.serial || '#', _xhd.description || 'Description of Goods', _xhd.hsn || 'HSN/SAC', _xhd.qty || 'Qty', (_xhd.rate || 'Rate') + ' (₹)', (_xhd.amount || 'Amount') + ' (₹)']);
             items.forEach((it, idx) => {
                 aoa.push([
                     idx + 1,
@@ -13913,7 +14754,7 @@ window.exportInvoiceToExcel = (id, type = 'Sales') => {
                 ]);
             });
         } else if (isLocal) {
-            aoa.push(['#', 'Description of Goods', 'HSN/SAC', 'Qty', 'Rate (₹)', 'CGST %', 'SGST %', 'Amount (₹)']);
+            aoa.push([_xhd.serial || '#', _xhd.description || 'Description of Goods', _xhd.hsn || 'HSN/SAC', _xhd.qty || 'Qty', (_xhd.rate || 'Rate') + ' (₹)', (_xhd.cgst || 'CGST') + ' %', (_xhd.sgst || 'SGST') + ' %', (_xhd.amount || 'Amount') + ' (₹)']);
             items.forEach((it, idx) => {
                 const halfRate = (parseFloat(it.tax || 0) / 2);
                 aoa.push([
@@ -13928,7 +14769,7 @@ window.exportInvoiceToExcel = (id, type = 'Sales') => {
                 ]);
             });
         } else {
-            aoa.push(['#', 'Description of Goods', 'HSN/SAC', 'Qty', 'Rate (₹)', 'IGST %', 'Amount (₹)']);
+            aoa.push([_xhd.serial || '#', _xhd.description || 'Description of Goods', _xhd.hsn || 'HSN/SAC', _xhd.qty || 'Qty', (_xhd.rate || 'Rate') + ' (₹)', (_xhd.igst || 'IGST') + ' %', (_xhd.amount || 'Amount') + ' (₹)']);
             items.forEach((it, idx) => {
                 aoa.push([
                     idx + 1,
@@ -17364,6 +18205,8 @@ window.saveNotificationSettings = async () => {
 
 window.loadReportConfig = () => {
     const type = document.getElementById('report-type').value;
+    const perSheetGroup = document.getElementById('report-vouchers-per-sheet-group');
+    if (perSheetGroup) perSheetGroup.classList.toggle('hidden', type !== 'expense-debit-vouchers');
     const customerSelect = document.getElementById('report-customer');
     const supplierSelect = document.getElementById('report-supplier');
     const productSelect = document.getElementById('report-product');
@@ -17397,6 +18240,7 @@ window.generateReport = async () => {
     const customerId = document.getElementById('report-customer')?.value || 'All';
     const supplierId = document.getElementById('report-supplier')?.value || 'All';
     const productId = document.getElementById('report-product')?.value || 'All';
+    const perSheet = parseInt(document.getElementById('report-vouchers-per-sheet')?.value || '2', 10) || 2;
     
     const { start, end } = getDateRangeForPeriod(period, startDate, endDate);
     
@@ -17445,6 +18289,10 @@ window.generateReport = async () => {
             case 'expense-summary':
                 data = await generateExpenseSummary(start, end);
                 title = 'Expense Summary by Category';
+                break;
+            case 'expense-debit-vouchers':
+                data = await generateExpenseDebitVouchersReport(start, end, perSheet);
+                title = 'Expense Debit Vouchers';
                 break;
             case 'customer-statement':
                 data = await generateCustomerStatement(customerId, start, end);
@@ -17497,7 +18345,7 @@ window.generateReport = async () => {
         }
         
         if (data) {
-            renderReport(title, data, { period, start, end, customerId, supplierId, productId });
+            renderReport(title, data, { period, start, end, customerId, supplierId, productId, perSheet });
         }
     } catch (e) {
         console.error('Report generation error:', e);
@@ -17525,14 +18373,38 @@ function renderReport(title, data, filters) {
         const p = state.inventory?.find(x => x.id === filters.productId);
         filterSummary += ` | Product: ${p?.name || filters.productId}`;
     }
+    if (data.isVouchers) filterSummary += ` | Vouchers per Sheet: ${data.perSheet || 2}`;
     document.getElementById('report-filters-summary').textContent = filterSummary;
     
-    if (data.html) {
-        document.getElementById('report-thead').innerHTML = data.html.thead || '';
-        document.getElementById('report-tbody').innerHTML = data.html.tbody || '';
-    } else if (data.rows) {
-        document.getElementById('report-thead').innerHTML = '<tr>' + data.headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
-        document.getElementById('report-tbody').innerHTML = data.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+    const tableWrap = document.getElementById('report-table-wrap');
+    const vouchersContainer = document.getElementById('report-vouchers-container');
+    const downloadBtn = document.getElementById('report-download-vouchers-btn');
+    if (data.isVouchers) {
+        if (tableWrap) tableWrap.classList.add('hidden');
+        if (downloadBtn) downloadBtn.classList.toggle('hidden', !data.vouchers || !data.vouchers.length);
+        if (vouchersContainer) {
+            vouchersContainer.classList.remove('hidden');
+            if (!data.vouchers || !data.vouchers.length) {
+                vouchersContainer.innerHTML = '<div class="report-vouchers-empty">No expense debit vouchers found for the selected period.</div>';
+            } else {
+                const cols = reportVoucherCols(data.perSheet, data.orientation);
+                vouchersContainer.innerHTML = '<div class="report-vouchers-grid" style="grid-template-columns:repeat(' + cols + ',1fr);">' +
+                    data.vouchers.map(v => '<div class="report-voucher-cell"><div class="report-voucher-sheetwrap">' + v.html + '</div></div>').join('') +
+                    '</div>';
+                requestAnimationFrame(() => fitReportVoucherCells(vouchersContainer));
+            }
+        }
+    } else {
+        if (tableWrap) tableWrap.classList.remove('hidden');
+        if (vouchersContainer) { vouchersContainer.classList.add('hidden'); vouchersContainer.innerHTML = ''; }
+        if (downloadBtn) downloadBtn.classList.add('hidden');
+        if (data.html) {
+            document.getElementById('report-thead').innerHTML = data.html.thead || '';
+            document.getElementById('report-tbody').innerHTML = data.html.tbody || '';
+        } else if (data.rows) {
+            document.getElementById('report-thead').innerHTML = '<tr>' + data.headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
+            document.getElementById('report-tbody').innerHTML = data.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+        }
     }
     document.getElementById('report-summary').innerHTML = data.summary || '';
     
@@ -17548,6 +18420,10 @@ window.exportReportToExcel = () => {
     }
     try {
         const data = window.lastReportData;
+        if (data.isVouchers) {
+            showToast('Expense Debit Vouchers report is available as PDF — use Download PDF', 'warning');
+            return;
+        }
         let rows = [];
         if (data.rows) {
             rows = [data.headers, ...data.rows];
@@ -17575,6 +18451,10 @@ window.printReport = () => {
         showToast('No report to print', 'warning');
         return;
     }
+    if (window.lastReportData && window.lastReportData.isVouchers) {
+        printReportVouchers(window.lastReportData);
+        return;
+    }
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
         <html><head><title>${window.lastReportTitle}</title>
@@ -17595,6 +18475,149 @@ window.printReport = () => {
     printWindow.focus();
     setTimeout(() => printWindow.print(), 500);
 };
+
+// ─── Expense Debit Vouchers Report ───
+function reportVoucherCols(perSheet, orientation) {
+    const n = parseInt(perSheet, 10) || 2;
+    if (n <= 1) return 1;
+    if (n === 2) return 2;
+    if (n === 4) return 2;
+    return orientation === 'landscape' ? 3 : 2; // 6 per sheet
+}
+
+function fitReportVoucherCells(scopeEl) {
+    const scope = scopeEl || document;
+    scope.querySelectorAll('.report-voucher-sheetwrap, .rv-cell').forEach(wrap => {
+        const sheet = wrap.firstElementChild;
+        if (!sheet) return;
+        sheet.style.zoom = '';
+        const availW = wrap.clientWidth;
+        const availH = wrap.clientHeight;
+        const rect = sheet.getBoundingClientRect();
+        const natW = sheet.offsetWidth || rect.width;
+        const natH = sheet.offsetHeight || rect.height;
+        let scale = 1;
+        if (availW > 0 && natW > availW) scale = Math.min(scale, availW / natW);
+        if (availH > 0 && natH > availH) scale = Math.min(scale, availH / natH);
+        if (scale < 1) sheet.style.zoom = Math.max(scale, 0.05);
+    });
+}
+
+function buildVouchersPrintPages(data) {
+    // Print / PDF layout: vouchers stacked vertically (one below another,
+    // never side by side), maximum 3 per page. The 4th voucher starts a new
+    // page. Each voucher is scaled into an equal slot covering the page, so
+    // the whole sheet stays visible with no data loss.
+    const requested = parseInt(data.perSheet, 10) || 2;
+    const perPage = Math.min(Math.max(requested, 1), 3);
+    const contentHmm = data.orientation === 'landscape' ? 189 : 276; // A4 minus 10mm top/bottom margins (1mm safety for rounding)
+    const gapMm = 4;
+    const pages = [];
+    for (let i = 0; i < data.vouchers.length; i += perPage) {
+        const chunk = data.vouchers.slice(i, i + perPage);
+        const isLast = i + perPage >= data.vouchers.length;
+        const slotH = (contentHmm - gapMm * (chunk.length - 1)) / chunk.length;
+        pages.push('<div class="rv-page" style="display:block;' + (isLast ? '' : 'page-break-after:always;') + '">' +
+            chunk.map((v, idx) =>
+                '<div class="rv-cell" style="height:' + slotH + 'mm;overflow:hidden;display:flex;justify-content:center;align-items:flex-start;' +
+                (idx < chunk.length - 1 ? 'margin-bottom:' + gapMm + 'mm;' : '') + '">' + v.html + '</div>'
+            ).join('') + '</div>');
+    }
+    return pages.join('');
+}
+
+function printReportVouchers(data) {
+    const win = window.open('', '_blank');
+    if (!win) { showToast('Please allow pop-ups to print', 'error'); return; }
+    win.document.write(
+        '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Expense Debit Vouchers</title>' +
+        '<style>@page{size:A4 ' + (data.orientation || 'portrait') + ';margin:10mm;}html,body{margin:0;padding:0;background:#fff;font-family:sans-serif;}.rv-cell{overflow:hidden;break-inside:avoid;}</style>' +
+        '</head><body>' + buildVouchersPrintPages(data) + '</body></html>'
+    );
+    win.document.close();
+    win.focus();
+    let printed = false;
+    const fitAndPrint = () => {
+        if (printed) return; printed = true;
+        try { fitReportVoucherCells(win.document.body); } catch (e) {}
+        setTimeout(() => { try { win.print(); } catch (e) {} }, 300);
+    };
+    win.addEventListener('load', fitAndPrint);
+    setTimeout(fitAndPrint, 1500);
+}
+
+window.downloadReportVouchersPDF = async () => {
+    const data = window.lastReportData;
+    if (!data || !data.isVouchers || !data.vouchers || !data.vouchers.length) {
+        showToast('No vouchers to download', 'warning');
+        return;
+    }
+    const stage = ensurePdfStage();
+    stage.innerHTML = '';
+    const wrap = document.createElement('div');
+    const pageWmm = data.orientation === 'landscape' ? 277 : 190;
+    wrap.style.cssText = 'width:' + pageWmm + 'mm;margin:0 auto;';
+    wrap.innerHTML = buildVouchersPrintPages(data);
+    stage.appendChild(wrap);
+    fitReportVoucherCells(wrap);
+    const opt = {
+        margin: [10, 10, 10, 10],
+        filename: 'Expense_Debit_Vouchers_' + (data.rangeLabel || 'All_Dates') + '.pdf',
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: data.orientation || 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+    };
+    try {
+        await html2pdf().set(opt).from(wrap).save();
+        showToast('Expense Debit Vouchers PDF downloaded');
+    } catch (e) {
+        console.error('Failed to generate vouchers PDF:', e);
+        showToast('Failed to generate PDF', 'error');
+    } finally {
+        stage.innerHTML = '';
+    }
+};
+
+async function generateExpenseDebitVouchersReport(start, end, perSheet) {
+    try { await loadTemplateSettings(); } catch (_) {}
+    const inRange = (state.expenses || []).filter(e => {
+        if (!e) return false;
+        const d = normalizeDate(e.date);
+        if (start && d < start) return false;
+        if (end && d > end) return false;
+        return true;
+    });
+    inRange.sort((a, b) => {
+        const da = normalizeDate(a.date), db = normalizeDate(b.date);
+        if (da !== db) return da < db ? -1 : 1;
+        return String(a.expenseNo || a.id).localeCompare(String(b.expenseNo || b.id));
+    });
+    const vouchers = [];
+    let design = null;
+    let gross = 0, advances = 0;
+    inRange.forEach(e => {
+        try {
+            const built = buildExpenseVoucherSheet(e);
+            vouchers.push({ no: built.no, html: built.sheet.outerHTML });
+            if (!design) design = built.design;
+            const amt = (Array.isArray(e.lines) && e.lines.length)
+                ? e.lines.reduce((s, l) => s + (Number(l.amount) || 0), 0)
+                : (Number(e.amount) || 0);
+            gross += amt;
+            advances += Number(e.advance || 0);
+        } catch (err) {
+            console.error('Failed to build voucher for report:', err);
+        }
+    });
+    if (!design) design = resolveDocTemplate('expense_voucher').design;
+    const summary = '<div class="summary-row">Vouchers: <strong>' + vouchers.length + '</strong></div>' +
+        '<div class="summary-row">Total Amount: <strong>' + formatCurrency(gross) + '</strong></div>' +
+        '<div class="summary-row">Total Advance: <strong>' + formatCurrency(advances) + '</strong></div>' +
+        '<div class="summary-row">Net Payable: <strong>' + formatCurrency(gross - advances) + '</strong></div>';
+    const rangeLabel = (start && end) ? (start + '_to_' + end) : 'All_Dates';
+    return { isVouchers: true, vouchers, perSheet: perSheet || 2, orientation: docOrientation(design), design, summary, rangeLabel };
+}
 
 // Report Generator Functions
 async function generateSalesRegister(start, end, customerId) {
