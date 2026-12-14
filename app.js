@@ -6617,8 +6617,8 @@ const TEMPLATE_DESIGNS = {
     },
     dc_traditional_voucher: {
         id: 'dc_traditional_voucher',
-        name: 'Manager io Traditional Debit Voucher',
-        description: 'Reproduces the Manager io Debit Voucher reference design with cream background, rounded dark grey border, navy heading, Rs./Ps. columns, and signature sections.',
+        name: 'Digital Consortium Traditional Debit Voucher',
+        description: 'Reproduces the DIGITAL CONSORTIUM Debit Voucher reference design with cream background, rounded dark grey border, navy heading, Rs./Ps. columns, and signature sections.',
         category: 'voucher',
         compatibleTypes: ['expense_voucher', 'payment_voucher'],
         previewIcon: 'fa-receipt',
@@ -7215,7 +7215,7 @@ function populateVoucherSheet(root, data, design) {
     const setText = (sel, val) => { const el = q(sel); if (el) el.textContent = val == null ? '' : String(val); };
     const hf = (design && design.headerFooter) || {};
     const comp = data.company || {};
-    setText('#dv-company-name', hf.companyName || hf.legalName || comp.legalName || comp.name || 'Manager io');
+    setText('#dv-company-name', hf.companyName || hf.legalName || comp.legalName || comp.name || 'DIGITAL CONSORTIUM');
     const addrEl = q('#dv-company-address');
     if (addrEl) addrEl.innerHTML = escapeHtml(hf.address || comp.address || 'Company Address').replace(/\n/g, '<br>');
     setText('#dv-company-contact', hf.contact || (('Phone: ' + (comp.phone || '-')) + '  |  Email: ' + (comp.email || '-')));
@@ -7858,17 +7858,17 @@ function openTemplatePreview({ docType, meta }) {
 function generateSampleData(docType) {
     const comp = { ...(state.company || {}) };
     if (!comp.name && !comp.legalName) {
-        comp.name = 'Manager io';
-        comp.legalName = 'Manager io';
-        comp.address = comp.address || 'Plot 1/C | Level 6 |';
-        comp.phone = comp.phone || '8000000011';
-        comp.email = comp.email || 'Managerio@support.com';
-        comp.gstin = comp.gstin || '3600000000ZH';
-        comp.state = comp.state || 'Telangana';
-        comp.bankName = comp.bankName || 'BANK NAME';
-        comp.accountNo = comp.accountNo || '04000000000313';
-        comp.ifscCode = comp.ifscCode || 'IBKL0000002';
-        comp.accountHolder = comp.accountHolder || 'Manager io';
+        comp.name = 'Digital Consortium';
+        comp.legalName = 'DIGITAL CONSORTIUM';
+        comp.address = comp.address || 'Plot 1/C | Level 6 | T Hub | Raidurgam | Hyderabad | Telangana 500081';
+        comp.phone = comp.phone || '8179232111';
+        comp.email = comp.email || 'info@dcindia.co';
+        comp.gstin = comp.gstin || '36AFQPC8107F2ZH';
+        comp.state = comp.state || '36-Telangana';
+        comp.bankName = comp.bankName || 'IDBI BANK, GACHIBOWLI';
+        comp.accountNo = comp.accountNo || '0432102000007313';
+        comp.ifscCode = comp.ifscCode || 'IBKL0000432';
+        comp.accountHolder = comp.accountHolder || 'DIGITAL CONSORTIUM';
     }
     const customer = (state.customers && state.customers[0]) || { name: 'Sample Customer Pvt Ltd', address: '123 Business Street, City', gstin: '27AAAAA0000A1Z5', state: '27-Maharashtra' };
     const supplier = (state.suppliers && state.suppliers[0]) || { name: 'Sample Supplier Ltd', address: '456 Industrial Area, City', gstin: '27BBBBB0000B1Z5', state: '27-Maharashtra' };
@@ -8577,12 +8577,12 @@ window.addSaleItemRow = () => {
     const tr = document.createElement('tr');
     tr.id = `row-${rowId}`;
     tr.innerHTML = `
-        <td width="300"><select class="item-product" onchange="updateSaleRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select></td>
-        <td width="120"><input type="text" class="item-hsn" placeholder="HSN/SAC"></td>
-        <td width="100"><input type="number" class="item-qty" value="1" min="1" oninput="calculateSaleTotals()" required></td>
-        <td width="130"><input type="number" class="item-price" step="0.01" oninput="calculateSaleTotals()" required></td>
-        <td class="item-tax-cell" width="110"><input type="number" class="item-tax" data-total-tax="0" value="0" readonly></td>
-        <td width="140"><input type="text" class="item-total" readonly value="0.00"></td>
+        <td width="300" data-label="Product" class="item-product-cell"><select class="item-product" onchange="updateSaleRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select><input type="text" class="item-display-name" placeholder="Product name on invoice" title="Product name shown on this invoice. Editable after selecting a product; saved only on this invoice (master product is not changed)." disabled></td>
+        <td width="120" data-label="HSN/SAC"><input type="text" class="item-hsn" placeholder="HSN/SAC"></td>
+        <td width="100" data-label="Qty"><input type="number" class="item-qty" value="1" min="1" oninput="calculateSaleTotals()" required></td>
+        <td width="130" data-label="Price"><input type="number" class="item-price" step="0.01" oninput="calculateSaleTotals()" required></td>
+        <td class="item-tax-cell" width="110" data-label="Tax %"><input type="number" class="item-tax" data-total-tax="0" value="0" readonly></td>
+        <td width="140" data-label="Total"><input type="text" class="item-total" readonly value="0.00"></td>
         <td width="50"><button type="button" class="action-btn" onclick="removeSaleRow('${rowId}')"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(tr);
@@ -8602,12 +8602,20 @@ window.updateSaleRowDetails = (rowId) => {
     const row = document.getElementById(`row-${rowId}`);
     const productId = row.querySelector('.item-product').value;
     const product = state.inventory.find(p => p.id == productId);
+    const displayNameInput = row.querySelector('.item-display-name');
     if (product) {
         row.querySelector('.item-price').value = product.price;
         row.querySelector('.item-hsn').value = product.hsn || '';
         const taxInput = row.querySelector('.item-tax');
         taxInput.dataset.totalTax = product.taxRate;
+        if (displayNameInput) {
+            displayNameInput.value = product.name || '';
+            displayNameInput.disabled = false;
+        }
         calculateSaleTotals();
+    } else if (displayNameInput) {
+        displayNameInput.value = '';
+        displayNameInput.disabled = true;
     }
 };
 
@@ -8692,6 +8700,7 @@ window.calculateSaleTotals = () => {
             if (!row.querySelector('.item-tax-sgst-cell')) {
                 const td = document.createElement('td');
                 td.className = 'item-tax-sgst-cell';
+                td.setAttribute('data-label', 'SGST %');
                 td.innerHTML = `<input type="number" class="item-tax-sgst" value="${halfTax}" readonly>`;
                 row.insertBefore(td, row.querySelector('.item-total').parentElement);
             } else {
@@ -8805,13 +8814,15 @@ async function handleSaleSubmit(e) {
             const productId = row.querySelector('.item-product').value;
             const product = state.inventory.find(p => p.id == productId);
             const qty = parseInt(row.querySelector('.item-qty').value);
+            const displayNameInput = row.querySelector('.item-display-name');
+            const displayName = displayNameInput ? displayNameInput.value.trim() : '';
             
             // Safe access — tax input may not exist for Non-GST bills
             const taxInput = row.querySelector('.item-tax');
             const totalTaxRate = taxInput ? parseFloat(taxInput.dataset.totalTax || 0) : 0;
 
             items.push({ 
-                name: product.name, 
+                name: displayName || product.name, 
                 code: product.sku,
                 hsn: row.querySelector('.item-hsn').value || product.hsn || '84716050',
                 qty, 
@@ -8967,11 +8978,13 @@ async function handleSaleUpdate(e) {
             const productId = row.querySelector('.item-product').value;
             const product = state.inventory.find(p => p.id == productId);
             const qty = parseInt(row.querySelector('.item-qty').value);
+            const displayNameInput = row.querySelector('.item-display-name');
+            const displayName = displayNameInput ? displayNameInput.value.trim() : '';
             const taxInput = row.querySelector('.item-tax');
             const totalTaxRate = taxInput ? parseFloat(taxInput.dataset.totalTax || 0) : 0;
 
             items.push({ 
-                name: product.name, 
+                name: displayName || product.name, 
                 code: product.sku,
                 hsn: (row.querySelector('.pur-item-hsn') || row.querySelector('.item-hsn')).value || (product ? product.hsn : '') || '84716050',
                 qty, 
@@ -9270,16 +9283,16 @@ window.openEditSaleModal = (id) => {
 window.addSaleItemRowWithData = (item) => {
     const tbody = document.getElementById('sale-items-list');
     const rowId = Date.now() + Math.random();
-    const productOptions = getProductSelectOptions(item.name);
+    const productOptions = getProductSelectOptions(item.code || item.name);
     const tr = document.createElement('tr');
     tr.id = `row-${rowId}`;
     tr.innerHTML = `
-        <td width="300"><select class="item-product" onchange="updateSaleRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select></td>
-        <td width="120"><input type="text" class="item-hsn" value="${item.hsn || ''}" placeholder="HSN/SAC"></td>
-        <td width="100"><input type="number" class="item-qty" value="${item.qty}" min="1" oninput="calculateSaleTotals()" required></td>
-        <td width="130"><input type="number" class="item-price" value="${item.price}" step="0.01" oninput="calculateSaleTotals()" required></td>
-        <td class="item-tax-cell" width="110"><input type="number" class="item-tax" data-total-tax="${item.tax}" value="${item.tax}" readonly></td>
-        <td width="140"><input type="text" class="item-total" readonly value="${item.total}"></td>
+        <td width="300" data-label="Product" class="item-product-cell"><select class="item-product" onchange="updateSaleRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select><input type="text" class="item-display-name" placeholder="Product name on invoice" title="Product name shown on this invoice. Editable after selecting a product; saved only on this invoice (master product is not changed)." value="${escapeHtml(item.name || '')}" ${item.name ? '' : 'disabled'}></td>
+        <td width="120" data-label="HSN/SAC"><input type="text" class="item-hsn" value="${item.hsn || ''}" placeholder="HSN/SAC"></td>
+        <td width="100" data-label="Qty"><input type="number" class="item-qty" value="${item.qty}" min="1" oninput="calculateSaleTotals()" required></td>
+        <td width="130" data-label="Price"><input type="number" class="item-price" value="${item.price}" step="0.01" oninput="calculateSaleTotals()" required></td>
+        <td class="item-tax-cell" width="110" data-label="Tax %"><input type="number" class="item-tax" data-total-tax="${item.tax}" value="${item.tax}" readonly></td>
+        <td width="140" data-label="Total"><input type="text" class="item-total" readonly value="${item.total}"></td>
         <td width="50"><button type="button" class="action-btn" onclick="removeSaleRow('${rowId}')"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(tr);
@@ -9720,12 +9733,12 @@ window.openEditPurchaseModal = (id) => {
             const tr = document.createElement('tr');
             tr.id = `pur-row-${rowId}`;
             tr.innerHTML = `
-                <td width="300"><select class="pur-item-product" onchange="updatePurchaseRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select></td>
-                <td width="120"><input type="text" class="pur-item-hsn" value="${item.hsn || ''}" placeholder="HSN/SAC"></td>
-                <td width="100"><input type="number" class="pur-item-qty" value="${item.qty}" min="1" oninput="calculatePurchaseTotals()"></td>
-                <td width="130"><input type="number" class="pur-item-cost" value="${item.price}" step="0.01" oninput="calculatePurchaseTotals()"></td>
-                <td class="pur-item-tax-cell" width="110"><input type="number" class="pur-item-tax" data-total-tax="${item.tax}" value="${item.tax}" readonly></td>
-                <td width="140"><input type="text" class="pur-item-total" readonly value="${item.total}"></td>
+                <td width="300" data-label="Product" class="item-product-cell"><select class="pur-item-product" onchange="updatePurchaseRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select><input type="text" class="pur-item-display-name" placeholder="Product name on bill" title="Product name shown on this purchase bill. Editable after selecting a product; saved only on this bill (master product is not changed)." value="${escapeHtml(item.name || '')}" ${item.name ? '' : 'disabled'}></td>
+                <td width="120" data-label="HSN/SAC"><input type="text" class="pur-item-hsn" value="${item.hsn || ''}" placeholder="HSN/SAC"></td>
+                <td width="100" data-label="Qty"><input type="number" class="pur-item-qty" value="${item.qty}" min="1" oninput="calculatePurchaseTotals()"></td>
+                <td width="130" data-label="Cost Price"><input type="number" class="pur-item-cost" value="${item.price}" step="0.01" oninput="calculatePurchaseTotals()"></td>
+                <td class="pur-item-tax-cell" width="110" data-label="Tax %"><input type="number" class="pur-item-tax" data-total-tax="${item.tax}" value="${item.tax}" readonly></td>
+                <td width="140" data-label="Total"><input type="text" class="pur-item-total" readonly value="${item.total}"></td>
                 <td width="50"><button type="button" class="action-btn" onclick="removePurchaseRow('${rowId}')"><i class="fas fa-times"></i></button></td>
             `;
             tbody.appendChild(tr);
@@ -10375,12 +10388,12 @@ window.addPurchaseItemRow = () => {
     const tr = document.createElement('tr');
     tr.id = `pur-row-${rowId}`;
     tr.innerHTML = `
-        <td width="300"><select class="pur-item-product" onchange="updatePurchaseRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select></td>
-        <td width="120"><input type="text" class="pur-item-hsn" placeholder="HSN/SAC"></td>
-        <td width="100"><input type="number" class="pur-item-qty" value="1" min="1" oninput="calculatePurchaseTotals()"></td>
-        <td width="130"><input type="number" class="pur-item-cost" step="0.01" oninput="calculatePurchaseTotals()"></td>
-        <td class="item-tax-cell" width="110"><input type="number" class="pur-item-tax" data-total-tax="0" value="0" readonly></td>
-        <td width="140"><input type="text" class="pur-item-total" readonly value="0.00"></td>
+        <td width="300" data-label="Product" class="item-product-cell"><select class="pur-item-product" onchange="updatePurchaseRowDetails('${rowId}')"><option value="">Select Product</option>${productOptions}</select><input type="text" class="pur-item-display-name" placeholder="Product name on bill" title="Product name shown on this purchase bill. Editable after selecting a product; saved only on this bill (master product is not changed)." disabled></td>
+        <td width="120" data-label="HSN/SAC"><input type="text" class="pur-item-hsn" placeholder="HSN/SAC"></td>
+        <td width="100" data-label="Qty"><input type="number" class="pur-item-qty" value="1" min="1" oninput="calculatePurchaseTotals()"></td>
+        <td width="130" data-label="Cost Price"><input type="number" class="pur-item-cost" step="0.01" oninput="calculatePurchaseTotals()"></td>
+        <td class="item-tax-cell" width="110" data-label="Tax %"><input type="number" class="pur-item-tax" data-total-tax="0" value="0" readonly></td>
+        <td width="140" data-label="Total"><input type="text" class="pur-item-total" readonly value="0.00"></td>
         <td width="50"><button type="button" class="action-btn" onclick="removePurchaseRow('${rowId}')"><i class="fas fa-times"></i></button></td>
     `;
     tbody.appendChild(tr);
@@ -10400,6 +10413,7 @@ window.updatePurchaseRowDetails = (rowId) => {
     const row = document.getElementById(`pur-row-${rowId}`);
     const productId = row.querySelector('.pur-item-product').value;
     const product = state.inventory.find(p => p.id == productId);
+    const displayNameInput = row.querySelector('.pur-item-display-name');
     if (product) {
         // For purchase, price is often different, but we pre-fill.
         // Usually, product.price is selling price. Maybe product needs costPrice too?
@@ -10407,7 +10421,14 @@ window.updatePurchaseRowDetails = (rowId) => {
         row.querySelector('.pur-item-hsn').value = product.hsn || '';
         const taxInput = row.querySelector('.pur-item-tax');
         taxInput.dataset.totalTax = product.taxRate;
+        if (displayNameInput) {
+            displayNameInput.value = product.name || '';
+            displayNameInput.disabled = false;
+        }
         calculatePurchaseTotals();
+    } else if (displayNameInput) {
+        displayNameInput.value = '';
+        displayNameInput.disabled = true;
     }
 };
 
@@ -10494,6 +10515,7 @@ window.calculatePurchaseTotals = () => {
             if (!row.querySelector('.pur-item-tax-sgst-cell')) {
                 const td = document.createElement('td');
                 td.className = 'pur-item-tax-sgst-cell';
+                td.setAttribute('data-label', 'SGST %');
                 td.innerHTML = `<input type="number" class="pur-item-tax-sgst" value="${halfTax}" readonly>`;
                 row.insertBefore(td, row.querySelector('.pur-item-total').parentElement);
             } else {
@@ -10561,11 +10583,13 @@ async function handlePurchaseSubmit(e) {
             const productId = row.querySelector('.pur-item-product').value;
             const product = state.inventory.find(p => p.id == productId);
             const qty = parseInt(row.querySelector('.pur-item-qty').value);
+            const displayNameInput = row.querySelector('.pur-item-display-name');
+            const displayName = displayNameInput ? displayNameInput.value.trim() : '';
             const purTaxInput = row.querySelector('.pur-item-tax');
             const totalTaxRate = purTaxInput ? parseFloat(purTaxInput.dataset.totalTax || 0) : 0;
 
             items.push({ 
-                name: product.name, 
+                name: displayName || product.name, 
                 code: product.sku,
                 hsn: (row.querySelector('.pur-item-hsn') || row.querySelector('.item-hsn')).value || (product ? product.hsn : '') || '84716050',
                 qty, 
@@ -10738,9 +10762,11 @@ async function handlePurchaseUpdate(e) {
             const total = totalInput ? totalInput.value : '0.00';
             const hsnInput = row.querySelector('.pur-item-hsn') || row.querySelector('.item-hsn');
             const hsn = (hsnInput ? hsnInput.value : '') || (product ? product.hsn : '') || '84716050';
+            const displayNameInput = row.querySelector('.pur-item-display-name');
+            const displayName = displayNameInput ? displayNameInput.value.trim() : '';
 
             items.push({ 
-                name: product.name, 
+                name: displayName || product.name, 
                 code: product.sku || product.id,
                 hsn,
                 qty, 

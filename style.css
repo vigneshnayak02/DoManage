@@ -1835,6 +1835,128 @@ select.pur-item-product:focus {
     cursor: not-allowed;
 }
 
+/* Editable product name under the product dropdown (this invoice/bill only) */
+.sale-items-table .item-display-name,
+.sale-items-table .pur-item-display-name {
+    margin-top: 0.35rem;
+}
+
+.sale-items-table .item-display-name:disabled,
+.sale-items-table .pur-item-display-name:disabled {
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    cursor: not-allowed;
+}
+
+/* ─── Sale/Purchase Item Tables — Responsive Card Layout (≤768px) ─── */
+@media (max-width: 768px) {
+    .modal-table-wrapper {
+        padding: 0.65rem;
+    }
+
+    .sale-items-table {
+        min-width: 0;
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .sale-items-table thead {
+        display: none;
+    }
+
+    .sale-items-table tbody,
+    .sale-items-table tbody tr,
+    .sale-items-table tbody td {
+        display: block;
+        width: 100%;
+    }
+
+    .sale-items-table tbody tr {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+        padding: 0.35rem 0.9rem;
+        margin-bottom: 0.75rem;
+    }
+
+    .sale-items-table tbody tr:last-child {
+        margin-bottom: 0;
+    }
+
+    .sale-items-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.6rem 0;
+        border-bottom: 1px dashed var(--border);
+        font-size: 0.85rem;
+        text-align: right;
+    }
+
+    .sale-items-table tbody td:last-child {
+        border-bottom: none;
+        justify-content: flex-end;
+    }
+
+    .sale-items-table tbody td::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        max-width: 45%;
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        text-align: left;
+    }
+
+    .sale-items-table tbody td:not([data-label])::before {
+        content: none;
+    }
+
+    /* Inputs/dropdowns take the remaining card width (label stays on the left) */
+    .sale-items-table tbody td input,
+    .sale-items-table tbody td select {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+        max-width: none;
+    }
+
+    .sale-items-table tbody td .modern-dropdown-wrapper {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    /* Product cell stacks dropdown + editable name vertically */
+    .sale-items-table tbody td.item-product-cell {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        text-align: left;
+    }
+
+    .sale-items-table tbody td.item-product-cell::before {
+        max-width: none;
+        margin-bottom: 0.35rem;
+    }
+
+    .sale-items-table tbody td.item-product-cell .item-display-name,
+    .sale-items-table tbody td.item-product-cell .pur-item-display-name {
+        margin-top: 0.5rem;
+        text-align: left;
+    }
+
+    /* Hide the emptied tax cell on Non-GST bills (only the input is cleared) */
+    .sale-items-table tbody td.item-tax-cell:empty,
+    .sale-items-table tbody td.pur-item-tax-cell:empty {
+        display: none;
+    }
+}
+
 /* ─── Modal Items Footer & Totals Section ────────────────────── */
 .modal-items-footer {
     display: flex;
