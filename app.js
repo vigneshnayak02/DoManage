@@ -6617,8 +6617,8 @@ const TEMPLATE_DESIGNS = {
     },
     dc_traditional_voucher: {
         id: 'dc_traditional_voucher',
-        name: 'Digital Consortium Traditional Debit Voucher',
-        description: 'Reproduces the DIGITAL CONSORTIUM Debit Voucher reference design with cream background, rounded dark grey border, navy heading, Rs./Ps. columns, and signature sections.',
+        name: 'Manager io Traditional Debit Voucher',
+        description: 'Reproduces the Manager io Debit Voucher reference design with cream background, rounded dark grey border, navy heading, Rs./Ps. columns, and signature sections.',
         category: 'voucher',
         compatibleTypes: ['expense_voucher', 'payment_voucher'],
         previewIcon: 'fa-receipt',
@@ -7215,7 +7215,7 @@ function populateVoucherSheet(root, data, design) {
     const setText = (sel, val) => { const el = q(sel); if (el) el.textContent = val == null ? '' : String(val); };
     const hf = (design && design.headerFooter) || {};
     const comp = data.company || {};
-    setText('#dv-company-name', hf.companyName || hf.legalName || comp.legalName || comp.name || 'DIGITAL CONSORTIUM');
+    setText('#dv-company-name', hf.companyName || hf.legalName || comp.legalName || comp.name || 'Manager io');
     const addrEl = q('#dv-company-address');
     if (addrEl) addrEl.innerHTML = escapeHtml(hf.address || comp.address || 'Company Address').replace(/\n/g, '<br>');
     setText('#dv-company-contact', hf.contact || (('Phone: ' + (comp.phone || '-')) + '  |  Email: ' + (comp.email || '-')));
@@ -7858,17 +7858,17 @@ function openTemplatePreview({ docType, meta }) {
 function generateSampleData(docType) {
     const comp = { ...(state.company || {}) };
     if (!comp.name && !comp.legalName) {
-        comp.name = 'Digital Consortium';
-        comp.legalName = 'DIGITAL CONSORTIUM';
-        comp.address = comp.address || 'Plot 1/C | Level 6 | T Hub | Raidurgam | Hyderabad | Telangana 500081';
-        comp.phone = comp.phone || '8179232111';
-        comp.email = comp.email || 'info@dcindia.co';
-        comp.gstin = comp.gstin || '36AFQPC8107F2ZH';
-        comp.state = comp.state || '36-Telangana';
-        comp.bankName = comp.bankName || 'IDBI BANK, GACHIBOWLI';
-        comp.accountNo = comp.accountNo || '0432102000007313';
-        comp.ifscCode = comp.ifscCode || 'IBKL0000432';
-        comp.accountHolder = comp.accountHolder || 'DIGITAL CONSORTIUM';
+        comp.name = 'Manager io';
+        comp.legalName = 'Manager io';
+        comp.address = comp.address || 'Plot 1/C | Level 6 |';
+        comp.phone = comp.phone || '8000000011';
+        comp.email = comp.email || 'Managerio@support.com';
+        comp.gstin = comp.gstin || '3600000000ZH';
+        comp.state = comp.state || 'Telangana';
+        comp.bankName = comp.bankName || 'BANK NAME';
+        comp.accountNo = comp.accountNo || '04000000000313';
+        comp.ifscCode = comp.ifscCode || 'IBKL0000002';
+        comp.accountHolder = comp.accountHolder || 'Manager io';
     }
     const customer = (state.customers && state.customers[0]) || { name: 'Sample Customer Pvt Ltd', address: '123 Business Street, City', gstin: '27AAAAA0000A1Z5', state: '27-Maharashtra' };
     const supplier = (state.suppliers && state.suppliers[0]) || { name: 'Sample Supplier Ltd', address: '456 Industrial Area, City', gstin: '27BBBBB0000B1Z5', state: '27-Maharashtra' };
