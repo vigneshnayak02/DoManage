@@ -7817,8 +7817,8 @@ function cloneSampleForSheet(docType, sample) {
     return sample;
 }
 
-// Select Template (updates the cards and persists immediately so new
-// invoices use the chosen design without needing the separate Save button)
+// Select Template (updates the cards, persists immediately so new invoices
+// use the chosen design, and shows the Save Template button)
 window.selectTemplate = async (templateId) => {
     selectedTemplateId = templateId;
 
@@ -7837,7 +7837,7 @@ window.selectTemplate = async (templateId) => {
     updateSelectedTemplateInfo();
 
     const saveBtn = document.getElementById('template-save-btn');
-    if (saveBtn) saveBtn.style.display = 'none';
+    if (saveBtn) saveBtn.style.display = templateId ? 'inline-flex' : 'none';
 
     if (currentTemplateDocType && templateId) {
         try {
