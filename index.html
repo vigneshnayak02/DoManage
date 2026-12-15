@@ -3,13 +3,25 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <script>try{document.documentElement.setAttribute('data-theme', localStorage.getItem('manager_theme') === 'light' ? 'light' : 'dark');}catch(e){document.documentElement.setAttribute('data-theme','dark');}</script>
     <meta name="description" content="Manager.io - Advanced Business Management System for Sales, Purchases, Inventory and more.">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="manifest.webmanifest">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Manager.io">
+    <link rel="apple-touch-icon" href="icon-192.png">
     <title>Manager.io - Business Management System</title>
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=3.3">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700;800&family=Lato:wght@400;700;900&family=Montserrat:wght@400;500;600;700;800&family=Playfair+Display:wght@500;600;700;800&family=Merriweather:wght@400;700;900&family=EB+Garamond:wght@400;500;600;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=4.4-leadfix">
+    <link rel="stylesheet" href="branched-menu.css">
     <!-- Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- Supabase Client JS -->
@@ -58,43 +70,108 @@
             <div id="sidebar-overlay"></div>
             <aside id="sidebar">
                 <div class="sidebar-header">
-                    <div class="sidebar-logo-container">
-                        <img id="sidebar-logo" src="" alt="" style="display: none;">
-                        <div id="sidebar-logo-placeholder" class="logo-placeholder">M</div>
+                    <div class="sidebar-brand">
+                        <div class="sidebar-logo-container">
+                            <img id="sidebar-logo" src="" alt="" style="display: none;">
+                            <div id="sidebar-logo-placeholder" class="logo-placeholder">M</div>
+                        </div>
+                        <h1 id="sidebar-company-name">Manager.io</h1>
                     </div>
-                    <h1 id="sidebar-company-name">Manager.io</h1>
+                    <div class="sidebar-header-actions">
+                        <button type="button" id="sidebar-collapse-btn" class="sidebar-collapse-btn" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar"><i class="fas fa-chevron-left"></i></button>
+                        <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close menu"><i class="fas fa-times"></i></button>
+                    </div>
                 </div>
-                <nav>
+                <nav aria-label="Main navigation">
                     <ul>
-                        <li class="active" data-view="dashboard"><i class="fas fa-chart-line"></i> Dashboard</li>
-                        <li data-view="sales"><i class="fas fa-shopping-cart"></i> Sales</li>
-                        <li data-view="purchases"><i class="fas fa-truck"></i> Purchases</li>
-                        <li data-view="inventory"><i class="fas fa-boxes"></i> Inventory</li>
-                        <li data-view="customers"><i class="fas fa-users"></i> Customers</li>
-                        <li data-view="suppliers"><i class="fas fa-truck-field"></i> Suppliers</li>
-                        <li data-view="expenses"><i class="fas fa-receipt"></i> Expenses</li>
-                        <li data-view="reports"><i class="fas fa-file-invoice-dollar"></i> Reports</li>
-                        <li data-view="profile"><i class="fas fa-building"></i> Profile</li>
-                        <li data-view="users" id="nav-users" class="hidden"><i class="fas fa-user-shield"></i> Users</li>
+                        <!-- OVERVIEW -->
+                        <li class="sidebar-section-label">OVERVIEW</li>
+                        <li class="active" data-view="dashboard" tabindex="0" aria-label="Dashboard" aria-current="page"><i class="fas fa-chart-line"></i><span class="nav-label">Dashboard</span></li>
+
+                        <!-- BUSINESS OPERATIONS -->
+                        <li class="sidebar-section-label">BUSINESS OPERATIONS</li>
+                        <li data-view="leads" tabindex="0" aria-label="Leads & Deals"><i class="fas fa-funnel-dollar"></i><span class="nav-label">Leads &amp; Deals</span></li>
+                        <li data-view="sales" tabindex="0" aria-label="Sales"><i class="fas fa-shopping-cart"></i><span class="nav-label">Sales</span></li>
+                        <li data-view="purchases" tabindex="0" aria-label="Purchases"><i class="fas fa-truck"></i><span class="nav-label">Purchases</span></li>
+                        <li data-view="quotations" tabindex="0" aria-label="Quotations"><i class="fas fa-file-alt"></i><span class="nav-label">Quotations</span></li>
+                        <li data-view="inventory" tabindex="0" aria-label="Inventory"><i class="fas fa-boxes"></i><span class="nav-label">Inventory</span></li>
+                        <li data-view="stock-movements" tabindex="0" aria-label="Stock Movements"><i class="fas fa-exchange-alt"></i><span class="nav-label">Stock Movements</span></li>
+
+                        <!-- CONTACT MANAGEMENT -->
+                        <li class="sidebar-section-label">CONTACT MANAGEMENT</li>
+                        <li data-view="customers" tabindex="0" aria-label="Customers"><i class="fas fa-users"></i><span class="nav-label">Customers</span></li>
+                        <li data-view="suppliers" tabindex="0" aria-label="Suppliers"><i class="fas fa-truck-field"></i><span class="nav-label">Suppliers</span></li>
+
+                        <!-- FINANCE & REPORTS -->
+                        <li class="sidebar-section-label">FINANCE &amp; REPORTS</li>
+                        <li data-view="payments" tabindex="0" aria-label="Payments"><i class="fas fa-money-check-alt"></i><span class="nav-label">Payments</span></li>
+                        <li data-view="tasks" tabindex="0" aria-label="Tasks & Reminders"><i class="fas fa-tasks"></i><span class="nav-label">Tasks &amp; Reminders</span></li>
+                        <li data-view="expenses" tabindex="0" aria-label="Expenses"><i class="fas fa-receipt"></i><span class="nav-label">Expenses</span></li>
+                        <li data-view="reports" tabindex="0" aria-label="Reports & Analytics"><i class="fas fa-file-invoice-dollar"></i><span class="nav-label">Reports &amp; Analytics</span></li>
+
+                        <!-- ADMINISTRATION -->
+                        <li class="sidebar-section-label">ADMINISTRATION</li>
+                        <li data-view="profile" tabindex="0" aria-label="Company Profile"><i class="fas fa-building"></i><span class="nav-label">Company Profile</span></li>
+                        <li data-view="settings" id="nav-settings" class="hidden" tabindex="0" aria-label="Settings"><i class="fas fa-cog"></i><span class="nav-label">Settings</span></li>
+                        <li data-view="users" id="nav-users" class="hidden" tabindex="0" aria-label="User Management"><i class="fas fa-user-shield"></i><span class="nav-label">User Management</span></li>
+
+                        <!-- ACCOUNT -->
+                        <li class="sidebar-section-label">ACCOUNT</li>
+                        <li id="nav-download-app" tabindex="0" role="button" aria-label="Download App" onclick="downloadApp()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();downloadApp();}"><i class="fas fa-download"></i><span class="nav-label">Download App</span></li>
                     </ul>
                 </nav>
                 <div class="sidebar-footer">
-                    <button id="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+                    <div class="sidebar-user">
+                        <div class="user-avatar" id="user-avatar-icon"><i class="fas fa-user" style="font-size:0.8rem"></i></div>
+                        <div class="sidebar-user-meta">
+                            <span id="user-email">user@example.com</span>
+                            <span id="user-role">Admin</span>
+                        </div>
+                    </div>
+                    <button id="logout-btn"><i class="fas fa-sign-out-alt"></i><span class="nav-label">Logout</span></button>
                 </div>
             </aside>
 
             <main id="content">
                 <header id="top-header">
                     <div style="display:flex;align-items:center;gap:0.5rem;">
-                        <button id="hamburger-btn" aria-label="Toggle sidebar"><i class="fas fa-bars"></i></button>
+                        <button id="hamburger-btn" aria-label="Toggle sidebar" aria-expanded="false"><i class="fas fa-bars"></i></button>
+                        <span id="view-icon" class="view-icon" role="img" aria-label="Dashboard" title="Dashboard"><i class="fas fa-chart-line"></i></span>
                         <h2 id="view-title">Dashboard</h2>
                     </div>
-                    <div class="user-info">
-                        <span id="user-role">Admin</span>
-                        <span id="user-email">user@example.com</span>
-                        <div class="user-avatar" id="user-avatar-icon"><i class="fas fa-user" style="font-size:0.75rem"></i></div>
+                    <div class="header-actions" style="display: flex; align-items: center; gap: 1rem;">
+                        <!-- Global Search -->
+                        <div class="global-search-container" style="position: relative; min-width: 280px;">
+                            <i class="fas fa-search global-search-icon" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none;"></i>
+                            <input type="text" id="global-search-input" placeholder="Search everywhere... (Ctrl+K)" style="width: 100%; padding: 0.5rem 0.75rem 0.5rem 40px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-size: 0.875rem;">
+                            <div id="global-search-results" class="global-search-results hidden" style="position: absolute; top: 100%; left: 0; right: 0; margin-top: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-lg); max-height: 400px; overflow-y: auto; z-index: 1000;"></div>
+                        </div>
+                        <button type="button" id="theme-toggle-btn" class="theme-toggle-btn" aria-label="Switch to light mode" title="Switch to light mode" aria-pressed="false"><i class="fas fa-sun"></i></button>
+                        <div class="notification-bell" onclick="toggleNotificationCenter()" style="position: relative; cursor: pointer; padding: 0.5rem;">
+                            <i class="fas fa-bell" style="font-size: 1.2rem; color: var(--text);"></i>
+                            <span id="notification-badge" class="notification-badge" style="display: none; position: absolute; top: 2px; right: 2px; background: var(--danger); color: white; border-radius: 50%; width: 18px; height: 18px; font-size: 0.7rem; display: flex; align-items: center; justify-content: center;">0</span>
+                        </div>
                     </div>
                 </header>
+                <!-- Notification Center Dropdown -->
+                <div id="notification-center" class="notification-center hidden">
+                    <div class="notification-center-header">
+                        <h3><i class="fas fa-bell"></i> Notifications</h3>
+                        <div class="notification-center-actions">
+                            <button class="btn-link" onclick="markAllNotificationsRead()">Mark All Read</button>
+                            <button class="btn-link" onclick="clearAllNotifications()">Clear All</button>
+                        </div>
+                    </div>
+                    <div class="notification-list" id="notification-list" style="max-height: 400px; overflow-y: auto;">
+                        <div class="notification-empty" style="padding: 2rem; text-align: center; color: var(--text-muted);">
+                            <i class="fas fa-bell-slash fa-2x" style="margin-bottom: 1rem; display: block;"></i>
+                            No notifications
+                        </div>
+                    </div>
+                    <div class="notification-center-footer">
+                        <button class="btn-secondary" onclick="openNotificationsView()">View All Notifications</button>
+                    </div>
+                </div>
                 <div id="module-container">
                     <!-- Modules will be loaded here -->
                     <div id="dashboard-view" class="module">
@@ -223,6 +300,59 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Upcoming Renewals Section -->
+                        <div class="dashboard-section renewals-dashboard-section">
+                            <div class="renewals-dashboard-header">
+                                <h3><i class="fas fa-bell"></i> Upcoming Renewals</h3>
+                                <div class="renewals-filters">
+                                    <button class="renewals-filter-btn active" data-filter="all" onclick="filterRenewals('all')">All</button>
+                                    <button class="renewals-filter-btn" data-filter="upcoming" onclick="filterRenewals('upcoming')">Upcoming</button>
+                                    <button class="renewals-filter-btn" data-filter="due-today" onclick="filterRenewals('due-today')">Due Today</button>
+                                    <button class="renewals-filter-btn" data-filter="overdue" onclick="filterRenewals('overdue')">Overdue</button>
+                                    <button class="renewals-filter-btn" data-filter="sales" onclick="filterRenewals('sales')">Sales</button>
+                                    <button class="renewals-filter-btn" data-filter="purchases" onclick="filterRenewals('purchases')">Purchases</button>
+                                </div>
+                            </div>
+                            <div class="renewal-search-container">
+                                <div class="search-container" style="max-width: 350px;">
+                                    <i class="fas fa-search"></i>
+                                    <input type="text" id="renewals-search" placeholder="Search by Invoice/Customer/Supplier..." oninput="filterRenewalsSearch(this.value)">
+                                </div>
+                            </div>
+                            <div class="renewal-date-filters">
+                                <div class="filter-group">
+                                    <label>From Date</label>
+                                    <input type="date" id="renewals-start-date" onchange="applyRenewalFilters()">
+                                </div>
+                                <div class="filter-group">
+                                    <label>To Date</label>
+                                    <input type="date" id="renewals-end-date" onchange="applyRenewalFilters()">
+                                </div>
+                            </div>
+                            <div class="renewals-table-container">
+                                <table class="renewals-table responsive-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Invoice #</th>
+                                            <th>Type</th>
+                                            <th>Customer / Supplier</th>
+                                            <th>Renewal Date</th>
+                                            <th>Reminder Type</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="renewals-list">
+                                        <!-- Renewals will be loaded here -->
+                                    </tbody>
+                                </table>
+                            </div>
+                            <div id="renewals-empty" class="hidden" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                                <i class="fas fa-bell-slash fa-2x" style="margin-bottom: 0.5rem; display: block;"></i>
+                                No renewals found for the selected filters.
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Sales Module -->
@@ -258,7 +388,15 @@
                                     <i class="fas fa-search"></i>
                                     <input type="text" id="sales-search" placeholder="Search by Invoice/Customer..." oninput="handleSearch('sales', this.value)">
                                 </div>
+                                <button class="btn-secondary" id="sales-download-all-btn" onclick="downloadAllSalesInvoices()" title="Download All Invoices and Attachments as ZIP"><i class="fas fa-download"></i> Download All Invoices</button>
                                 <button class="btn-success" onclick="exportSalesToExcel()"><i class="fas fa-file-excel"></i> Export to Excel</button>
+                                <div class="bulk-import-dropdown">
+                                    <button class="btn-secondary" id="sales-bulk-import-btn" onclick="toggleBulkImportDropdown('sales')"><i class="fas fa-file-import"></i> Bulk Import <i class="fas fa-chevron-down"></i></button>
+                                    <div class="bulk-import-menu hidden" id="sales-bulk-import-menu">
+                                        <button class="bulk-import-option" onclick="exportSalesImportTemplate()"><i class="fas fa-file-export"></i> Export Import File</button>
+                                        <button class="bulk-import-option" onclick="openBulkImportModal('sales')"><i class="fas fa-file-import"></i> Import File</button>
+                                    </div>
+                                </div>
                                 <button class="btn-primary" onclick="openNewSaleModal()"><i class="fas fa-plus"></i> New Sale</button>
                             </div>
                         </div>
@@ -316,7 +454,15 @@
                                     <i class="fas fa-search"></i>
                                     <input type="text" id="purchases-search" placeholder="Search by Order/Supplier..." oninput="handleSearch('purchases', this.value)">
                                 </div>
+                                <button class="btn-secondary" id="pur-download-all-btn" onclick="downloadAllPurchaseInvoices()" title="Download All Invoices and Attachments as ZIP"><i class="fas fa-download"></i> Download All Invoices</button>
                                 <button class="btn-success" onclick="exportPurchasesToExcel()"><i class="fas fa-file-excel"></i> Export to Excel</button>
+                                <div class="bulk-import-dropdown">
+                                    <button class="btn-secondary" id="pur-bulk-import-btn" onclick="toggleBulkImportDropdown('purchases')"><i class="fas fa-file-import"></i> Bulk Import <i class="fas fa-chevron-down"></i></button>
+                                    <div class="bulk-import-menu hidden" id="purchases-bulk-import-menu">
+                                        <button class="bulk-import-option" onclick="exportPurchasesImportTemplate()"><i class="fas fa-file-export"></i> Export Import File</button>
+                                        <button class="bulk-import-option" onclick="openBulkImportModal('purchases')"><i class="fas fa-file-import"></i> Import File</button>
+                                    </div>
+                                </div>
                                 <button class="btn-primary" onclick="openNewPurchaseModal()"><i class="fas fa-plus"></i> New Purchase</button>
                             </div>
                         </div>
@@ -344,8 +490,9 @@
                     <!-- Inventory Module -->
                     <div id="inventory-view" class="module hidden">
                         <div class="stats-grid module-stats-grid" id="inventory-stats">
-                            <div class="stat-card"><h3>Total Products</h3><p class="stat-value">0</p></div>
-                            <div class="stat-card"><h3>Total Stock</h3><p class="stat-value">0</p></div>
+                            <div class="stat-card"><h3>Total Items</h3><p class="stat-value">0</p></div>
+                            <div class="stat-card"><h3>Products</h3><p class="stat-value">0</p></div>
+                            <div class="stat-card"><h3>Services</h3><p class="stat-value">0</p></div>
                             <div class="stat-card"><h3>Inventory Value</h3><p class="stat-value">₹ 0.00</p></div>
                             <div class="stat-card"><h3>Low Stock</h3><p class="stat-value">0</p></div>
                         </div>
@@ -354,11 +501,19 @@
                             <div class="header-actions">
                                 <div class="search-container">
                                     <i class="fas fa-search"></i>
-                                    <input type="text" id="inventory-search" placeholder="Search by Product/SKU..." oninput="handleSearch('inventory', this.value)">
+                                    <input type="text" id="inventory-search" placeholder="Search by Item/SKU..." oninput="handleSearch('inventory', this.value)">
                                 </div>
-                                <button class="btn-secondary" onclick="importInventoryExcel()" title="Import products from Excel"><i class="fas fa-file-import"></i> Import</button>
-                                <button class="btn-success" onclick="exportInventoryToExcel()" title="Export products to Excel"><i class="fas fa-file-excel"></i> Export to Excel</button>
-                                <button class="btn-primary" onclick="openAddItemModal()"><i class="fas fa-plus"></i> Add Product</button>
+                                <div class="filter-group">
+                                    <label>Type:</label>
+                                    <select id="inventory-type-filter" onchange="applyInventoryFilters()">
+                                        <option value="All">All Types</option>
+                                        <option value="Product">Products</option>
+                                        <option value="Service">Services</option>
+                                    </select>
+                                </div>
+                                <button class="btn-secondary" onclick="importInventoryExcel()" title="Import items from Excel"><i class="fas fa-file-import"></i> Import</button>
+                                <button class="btn-success" onclick="exportInventoryToExcel()" title="Export items to Excel"><i class="fas fa-file-excel"></i> Export to Excel</button>
+                                <button class="btn-primary" onclick="openAddItemModal()"><i class="fas fa-plus"></i> Add Item</button>
                                 <input type="file" id="inventory-excel-import" accept=".xlsx,.xls,.csv" onchange="handleInventoryExcelImport(event)" style="display: none;">
                             </div>
                         </div>
@@ -366,18 +521,95 @@
                             <table id="inventory-table" class="responsive-table">
                                 <thead>
                                     <tr>
-                                        <th>Product Name</th>
+                                        <th>Item Name</th>
                                         <th>SKU</th>
+                                        <th>Type</th>
                                         <th>Stock Level</th>
+                                        <th>Unit</th>
                                         <th>Price</th>
+                                        <th>Cost</th>
                                         <th>Category</th>
-                                        <th>Min Stock</th>
+                                        <th>Tax %</th>
                                         <th>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody id="inventory-list">
                                     <!-- Inventory items will be loaded here -->
                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Stock Movements Module -->
+                    <div id="stock-movements-view" class="module hidden">
+                        <div class="stats-grid module-stats-grid" id="stock-movements-stats">
+                            <div class="stat-card"><h3>Total Movements</h3><p class="stat-value">0</p></div>
+                            <div class="stat-card"><h3>Stock In</h3><p class="stat-value text-success">0</p></div>
+                            <div class="stat-card"><h3>Stock Out</h3><p class="stat-value text-danger">0</p></div>
+                            <div class="stat-card"><h3>Adjustments</h3><p class="stat-value text-warning">0</p></div>
+                        </div>
+                        <div class="module-filter-bar">
+                            <div class="filter-group">
+                                <label>Type:</label>
+                                <select id="stock-mov-type-filter" onchange="applyStockMovementsFilters()">
+                                    <option value="All">All Types</option>
+                                    <option value="PURCHASE_RECEIPT">Purchase Receipt</option>
+                                    <option value="SALES_ISSUE">Sales Issue</option>
+                                    <option value="SALES_RETURN">Sales Return</option>
+                                    <option value="PURCHASE_RETURN">Purchase Return</option>
+                                    <option value="ADJUSTMENT_INCREASE">Adjustment Increase</option>
+                                    <option value="ADJUSTMENT_DECREASE">Adjustment Decrease</option>
+                                    <option value="CORRECTION_REVERSAL">Correction/Reversal</option>
+                                    <option value="OPENING_BALANCE">Opening Balance</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Product:</label>
+                                <select id="stock-mov-product-filter" onchange="applyStockMovementsFilters()">
+                                    <option value="All">All Products</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Period:</label>
+                                <select id="stock-mov-period" onchange="handlePeriodChange('stock-mov')">
+                                    <option value="All">All Time</option>
+                                    <option value="Today">Today</option>
+                                    <option value="ThisMonth">This Month</option>
+                                    <option value="LastMonth">Last Month</option>
+                                    <option value="Custom">Custom Range</option>
+                                </select>
+                            </div>
+                            <div id="stock-mov-custom-dates" class="filter-group hidden">
+                                <input type="date" id="stock-mov-start-date" onchange="applyStockMovementsFilters()">
+                                <span>to</span>
+                                <input type="date" id="stock-mov-end-date" onchange="applyStockMovementsFilters()">
+                            </div>
+                            <div class="search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="stock-movements-search" placeholder="Search by product, reference..." oninput="handleSearch('stock-movements', this.value)">
+                            </div>
+                        </div>
+                        <div class="module-header">
+                            <h2>Stock Movement History</h2>
+                            <div class="header-actions">
+                                <button class="btn-primary" onclick="openStockAdjustmentModal()"><i class="fas fa-plus"></i> Stock Adjustment</button>
+                                <button class="btn-success" onclick="exportStockMovementsToExcel()"><i class="fas fa-file-excel"></i> Export to Excel</button>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <table class="responsive-table">
+                                <thead>
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th>Product</th>
+                                        <th>Qty</th>
+                                        <th>Unit</th>
+                                        <th>Reference</th>
+                                        <th>Notes</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="stock-movements-list"></tbody>
                             </table>
                         </div>
                     </div>
@@ -474,6 +706,32 @@
                                 <span>to</span>
                                 <input type="date" id="exp-end-date" onchange="applyModuleFilters('exp')">
                             </div>
+                            <div class="filter-group">
+                                <label>Category:</label>
+                                <select id="exp-category-filter" onchange="applyExpensesFilters()">
+                                    <option value="All">All Categories</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Vendor:</label>
+                                <select id="exp-vendor-filter" onchange="applyExpensesFilters()">
+                                    <option value="All">All Vendors</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Payment Method:</label>
+                                <select id="exp-payment-filter" onchange="applyExpensesFilters()">
+                                    <option value="All">All Methods</option>
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI">UPI</option>
+                                    <option value="Bank Transfer">Bank Transfer</option>
+                                    <option value="Cheque">Cheque</option>
+                                    <option value="Credit Card">Credit Card</option>
+                                    <option value="Debit Card">Debit Card</option>
+                                    <option value="Petty Cash">Petty Cash</option>
+                                    <option value="Advance">From Advance</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="stats-grid module-stats-grid" id="exp-stats">
                             <div class="stat-card"><h3>Total Expenses</h3><p class="stat-value">₹ 0.00</p></div>
@@ -492,20 +750,306 @@
                             </div>
                         </div>
                         <div class="table-container">
+                                <table class="responsive-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Expense No</th>
+                                            <th>Date</th>
+                                            <th>Category</th>
+                                            <th>Description</th>
+                                            <th>Vendor</th>
+                                            <th>Ref #</th>
+                                            <th>Employee Name</th>
+                                            <th>Payment Done By</th>
+                                            <th>Advance (₹)</th>
+                                            <th>Amount (₹)</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="expenses-list"></tbody>
+                                </table>
+</div>
+                      </div>
+                      <!-- Reports Center Module -->
+                      <div id="reports-view" class="module hidden">
+                          <div class="module-filter-bar">
+                              <div class="filter-group"><label>Report:</label><select id="report-type" onchange="loadReportConfig()"><option value="">Select Report</option><option value="sales-register">Sales Invoice Register</option><option value="purchase-register">Purchase Invoice Register</option><option value="customer-receivables">Customer Receivables</option><option value="receivables-ageing">Receivables Ageing</option><option value="supplier-payables">Supplier Payables</option><option value="payables-ageing">Payables Ageing</option><option value="customer-receipts">Customer Receipt Register</option><option value="supplier-payments">Supplier Payment Register</option><option value="expense-register">Expense Register</option><option value="expense-summary">Expense Summary by Category</option><option value="expense-debit-vouchers">Expense Debit Vouchers</option><option value="customer-statement">Customer Statement</option><option value="supplier-statement">Supplier Statement</option><option value="product-sales">Product/Service Sales</option><option value="stock-on-hand">Stock on Hand</option><option value="stock-movements-ledger">Stock Movement Ledger</option><option value="low-stock">Low Stock</option><option value="lead-pipeline">Lead Pipeline</option><option value="lead-conversion">Lead Conversion</option><option value="task-status">Task Status & Overdue</option><option value="quotation-register">Quotation Register & Conversion</option><option value="renewal-register">Renewal Reminder Register</option><option value="user-activity">User Activity Report</option></select></div>
+                              <div class="filter-group"><label>Period:</label><select id="report-period" onchange="handlePeriodChange('report')"><option value="All">All Time</option><option value="Today">Today</option><option value="Last7Days">Last 7 Days</option><option value="ThisMonth">This Month</option><option value="LastMonth">Last Month</option><option value="Custom">Custom Range</option></select></div>
+                              <div id="report-custom-dates" class="filter-group hidden"><input type="date" id="report-start-date" onchange="generateReport()"><span>to</span><input type="date" id="report-end-date" onchange="generateReport()"></div>
+                              <div class="filter-group"><label>Customer:</label><select id="report-customer" onchange="generateReport()"><option value="All">All Customers</option></select></div>
+                              <div class="filter-group"><label>Supplier:</label><select id="report-supplier" onchange="generateReport()"><option value="All">All Suppliers</option></select></div>
+                              <div class="filter-group"><label>Product:</label><select id="report-product" onchange="generateReport()"><option value="All">All Products</option></select></div>
+                              <div class="filter-group hidden" id="report-vouchers-per-sheet-group"><label>Vouchers per Sheet:</label><select id="report-vouchers-per-sheet" onchange="generateReport()"><option value="1">1</option><option value="2" selected>2</option><option value="4">4</option><option value="6">6</option></select></div>
+                              <div class="header-actions"><button class="btn-success" onclick="exportReportToExcel()"><i class="fas fa-file-excel"></i> Export Excel</button><button class="btn-primary hidden" id="report-download-vouchers-btn" onclick="downloadReportVouchersPDF()"><i class="fas fa-file-pdf"></i> Download PDF</button><button class="btn-secondary" onclick="printReport()"><i class="fas fa-print"></i> Print</button></div>
+                          </div>
+                          <div id="report-results" class="hidden">
+                              <div class="report-header"><h2 id="report-title-text"></h2><p id="report-date-text"></p><p id="report-filters-summary" class="text-muted"></p></div>
+                              <div id="report-table-wrap" class="table-container"><table class="responsive-table"><thead id="report-thead"></thead><tbody id="report-tbody"></tbody></table></div>
+                              <div id="report-vouchers-container" class="hidden"></div>
+                              <div id="report-summary" class="report-summary"></div>
+                           </div>
+                       </div>
+                       <!-- Leads & Deals Module -->
+                    <div id="leads-view" class="module hidden">
+                        <div class="module-filter-bar">
+                            <div class="filter-group">
+                                <label>Stage:</label>
+                                <select id="leads-stage-filter" onchange="applyLeadsFilters()">
+                                    <option value="All">All Stages</option>
+                                    <option value="New">New</option>
+                                    <option value="Contacted">Contacted</option>
+                                    <option value="Qualified">Qualified/Interested</option>
+                                    <option value="Quotation Sent">Quotation Sent</option>
+                                    <option value="Negotiation">Negotiation</option>
+                                    <option value="Won">Won</option>
+                                    <option value="Lost">Lost</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Assigned To:</label>
+                                <select id="leads-assignee-filter" onchange="applyLeadsFilters()">
+                                    <option value="All">All Users</option>
+                                </select>
+                            </div>
+                            <div class="search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="leads-search" placeholder="Search leads..." oninput="handleSearch('leads', this.value)">
+                            </div>
+                        </div>
+                        <div class="stats-grid module-stats-grid" id="leads-stats">
+                            <div class="stat-card"><h3>Total Leads</h3><p class="stat-value" id="leads-total">0</p></div>
+                            <div class="stat-card"><h3>Open Leads</h3><p class="stat-value" id="leads-open">0</p></div>
+                            <div class="stat-card"><h3>Pipeline Value</h3><p class="stat-value" id="leads-pipeline-value">₹ 0.00</p></div>
+                            <div class="stat-card"><h3>Won This Month</h3><p class="stat-value" id="leads-won">0</p></div>
+                        </div>
+                        <div class="module-header">
+                            <h2>Leads & Deals Pipeline</h2>
+                            <div class="header-actions">
+                                <button class="btn-primary" onclick="openNewLeadModal()"><i class="fas fa-plus"></i> New Lead</button>
+                            </div>
+                        </div>
+                        <div class="kanban-board" id="leads-kanban" ondragover="allowDrop(event)" ondrop="dropLead(event)"></div>
+                        <div class="table-container">
                             <table class="responsive-table">
                                 <thead>
                                     <tr>
-                                        <th>Date</th>
-                                        <th>Category</th>
-                                        <th>Description</th>
-                                        <th>Employee Name</th>
-                                        <th>Payment Done By</th>
-                                        <th>Advance (₹)</th>
-                                        <th>Amount (₹)</th>
+                                        <th>Lead ID</th>
+                                        <th>Name</th>
+                                        <th>Company</th>
+                                        <th>Stage</th>
+                                        <th>Value</th>
+                                        <th>Assigned To</th>
+                                        <th>Next Follow-up</th>
                                         <th>Actions</th>
                                     </tr>
                                 </thead>
-                                <tbody id="expenses-list"></tbody>
+                                <tbody id="leads-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <!-- Tasks & Reminders Module -->
+                    <div id="tasks-view" class="module hidden">
+                        <div class="module-filter-bar">
+                            <div class="filter-group">
+                                <label>View:</label>
+                                <select id="tasks-view-filter" onchange="applyTasksFilters()">
+                                    <option value="my">My Tasks</option>
+                                    <option value="all">All Tasks</option>
+                                    <option value="due-today">Due Today</option>
+                                    <option value="upcoming">Upcoming</option>
+                                    <option value="overdue">Overdue</option>
+                                    <option value="completed">Completed</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Type:</label>
+                                <select id="tasks-type-filter" onchange="applyTasksFilters()">
+                                    <option value="All">All Types</option>
+                                    <option value="Call">Call</option>
+                                    <option value="Meeting">Meeting</option>
+                                    <option value="Follow-up">Follow-up</option>
+                                    <option value="Delivery">Delivery</option>
+                                    <option value="Payment Follow-up">Payment Follow-up</option>
+                                    <option value="Internal">Internal</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="tasks-search" placeholder="Search tasks..." oninput="handleSearch('tasks', this.value)">
+                            </div>
+                        </div>
+                        <div class="stats-grid module-stats-grid" id="tasks-stats">
+                            <div class="stat-card"><h3>Pending</h3><p class="stat-value" id="tasks-pending">0</p></div>
+                            <div class="stat-card"><h3>Due Today</h3><p class="stat-value" id="tasks-due-today">0</p></div>
+                            <div class="stat-card"><h3>Overdue</h3><p class="stat-value" id="tasks-overdue">0</p></div>
+                            <div class="stat-card"><h3>Completed</h3><p class="stat-value" id="tasks-completed">0</p></div>
+                        </div>
+                        <div class="module-header">
+                            <h2>Tasks & Reminders</h2>
+                            <div class="header-actions">
+                                <button class="btn-primary" onclick="openNewTaskModal()"><i class="fas fa-plus"></i> New Task</button>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <table class="responsive-table">
+                                <thead>
+                                    <tr>
+                                        <th>Title</th>
+                                        <th>Type</th>
+                                        <th>Related To</th>
+                                        <th>Assigned To</th>
+                                        <th>Due Date</th>
+                                        <th>Priority</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tasks-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <!-- Quotations Module -->
+                    <div id="quotations-view" class="module hidden">
+                        <div class="module-filter-bar">
+                            <div class="filter-group">
+                                <label>Status:</label>
+                                <select id="quot-status-filter" onchange="applyQuotationsFilters()">
+                                    <option value="All">All Statuses</option>
+                                    <option value="Draft">Draft</option>
+                                    <option value="Sent">Sent</option>
+                                    <option value="Accepted">Accepted</option>
+                                    <option value="Rejected">Rejected</option>
+                                    <option value="Expired">Expired</option>
+                                    <option value="Converted">Converted</option>
+                                    <option value="Cancelled">Cancelled</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Period:</label>
+                                <select id="quot-period" onchange="handlePeriodChange('quot')">
+                                    <option value="All">All Time</option>
+                                    <option value="ThisMonth">This Month</option>
+                                    <option value="LastMonth">Last Month</option>
+                                    <option value="Custom">Custom Range</option>
+                                </select>
+                            </div>
+                            <div id="quot-custom-dates" class="filter-group hidden">
+                                <input type="date" id="quot-start-date" onchange="applyQuotationsFilters()">
+                                <span>to</span>
+                                <input type="date" id="quot-end-date" onchange="applyQuotationsFilters()">
+                            </div>
+                            <div class="search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="quotations-search" placeholder="Search quotations..." oninput="handleSearch('quotations', this.value)">
+                            </div>
+                        </div>
+                        <div class="stats-grid module-stats-grid" id="quot-stats">
+                            <div class="stat-card"><h3>Total Quotations</h3><p class="stat-value" id="quot-total">0</p></div>
+                            <div class="stat-card"><h3>Pending Response</h3><p class="stat-value" id="quot-pending">0</p></div>
+                            <div class="stat-card"><h3>Accepted</h3><p class="stat-value" id="quot-accepted">0</p></div>
+                            <div class="stat-card"><h3>Conversion Rate</h3><p class="stat-value" id="quot-conversion">0%</p></div>
+                        </div>
+                        <div class="module-header">
+                            <h2>Quotations & Estimates</h2>
+                            <div class="header-actions">
+                                <button class="btn-primary" onclick="openNewQuotationModal()"><i class="fas fa-plus"></i> New Quotation</button>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <table class="responsive-table">
+                                <thead>
+                                    <tr>
+                                        <th>Quotation #</th>
+                                        <th>Date</th>
+                                        <th>Customer</th>
+                                        <th>Valid Until</th>
+                                        <th>Total</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="quotations-list"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <!-- Payments Module -->
+                    <div id="payments-view" class="module hidden">
+                        <div class="module-filter-bar">
+                            <div class="filter-group">
+                                <label>Type:</label>
+                                <select id="pay-type-filter" onchange="applyPaymentsFilters()">
+                                    <option value="All">All Types</option>
+                                    <option value="Customer Receipt">Customer Receipts</option>
+                                    <option value="Supplier Payment">Supplier Payments</option>
+                                    <option value="Refund/Reversal">Refunds/Reversals</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Method:</label>
+                                <select id="pay-method-filter" onchange="applyPaymentsFilters()">
+                                    <option value="All">All Methods</option>
+                                    <option value="Cash">Cash</option>
+                                    <option value="UPI">UPI</option>
+                                    <option value="Bank Transfer">Bank Transfer</option>
+                                    <option value="Cheque">Cheque</option>
+                                    <option value="Card">Card</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="filter-group">
+                                <label>Period:</label>
+                                <select id="pay-period" onchange="handlePeriodChange('pay')">
+                                    <option value="All">All Time</option>
+                                    <option value="Today">Today</option>
+                                    <option value="ThisMonth">This Month</option>
+                                    <option value="LastMonth">Last Month</option>
+                                    <option value="Custom">Custom Range</option>
+                                </select>
+                            </div>
+                            <div id="pay-custom-dates" class="filter-group hidden">
+                                <input type="date" id="pay-start-date" onchange="applyPaymentsFilters()">
+                                <span>to</span>
+                                <input type="date" id="pay-end-date" onchange="applyPaymentsFilters()">
+                            </div>
+                            <div class="search-container">
+                                <i class="fas fa-search"></i>
+                                <input type="text" id="payments-search" placeholder="Search payments..." oninput="handleSearch('payments', this.value)">
+                            </div>
+                        </div>
+                        <div class="stats-grid module-stats-grid" id="pay-stats">
+                            <div class="stat-card"><h3>Total Received</h3><p class="stat-value" id="pay-received">₹ 0.00</p></div>
+                            <div class="stat-card"><h3>Total Paid</h3><p class="stat-value" id="pay-paid">₹ 0.00</p></div>
+                            <div class="stat-card"><h3>Unallocated</h3><p class="stat-value" id="pay-unallocated">₹ 0.00</p></div>
+                            <div class="stat-card"><h3>Transactions</h3><p class="stat-value" id="pay-count">0</p></div>
+                        </div>
+                        <div class="module-header">
+                            <h2>Payments & Receipts</h2>
+                            <div class="header-actions">
+                                <div class="dropdown">
+                                    <button class="btn-primary dropdown-toggle" onclick="togglePaymentDropdown()"><i class="fas fa-plus"></i> New Payment <i class="fas fa-chevron-down"></i></button>
+                                    <div class="dropdown-menu" id="payment-dropdown">
+                                        <button class="dropdown-item" onclick="openNewCustomerReceiptModal()"><i class="fas fa-money-bill-wave"></i> Receive Payment (Customer)</button>
+                                        <button class="dropdown-item" onclick="openNewSupplierPaymentModal()"><i class="fas fa-money-check"></i> Pay Supplier</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <table class="responsive-table">
+                                <thead>
+                                    <tr>
+                                        <th>Payment #</th>
+                                        <th>Date</th>
+                                        <th>Type</th>
+                                        <th>Party</th>
+                                        <th>Amount</th>
+                                        <th>Method</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="payments-list"></tbody>
                             </table>
                         </div>
                     </div>
@@ -699,6 +1243,95 @@
                         </div>
                      </div>
 
+                      <!-- Settings Module -->
+                       <div id="settings-view" class="module hidden">
+                          <!-- Settings Tab Navigation -->
+                         <div class="settings-tabs-nav">
+                             <button class="settings-tab-btn active" data-tab="settings-tab-prefix" onclick="switchSettingsTab('settings-tab-prefix', this)">
+                                 <i class="fas fa-hashtag"></i> Prefix Manager
+                             </button>
+                             <button class="settings-tab-btn" data-tab="settings-tab-template" onclick="switchSettingsTab('settings-tab-template', this)">
+                                 <i class="fas fa-file-alt"></i> Template Manager
+                             </button>
+                         </div>
+
+                         <!-- Prefix Manager Tab -->
+                         <div id="settings-tab-prefix" class="settings-tab-panel active">
+                             <div class="settings-section-card">
+                                 <h3><i class="fas fa-hashtag"></i> Document Number Configuration</h3>
+                                 <h4 class="settings-subheading"><i class="fas fa-layer-group"></i> Prefix Manager</h4>
+                                 <p class="settings-help-text">Configure a custom document prefix and starting number for each transaction module. The preview shows the next number that will be generated. Changes affect only newly generated documents — existing document numbers remain unchanged.</p>
+                                 <div class="table-container">
+                                     <table class="responsive-table" id="prefix-manager-table">
+                                         <thead>
+                                             <tr>
+                                                 <th>Module</th>
+                                                 <th>Prefix</th>
+                                                 <th>Starting Number</th>
+                                                 <th>Current Number</th>
+                                                 <th>Preview (Next)</th>
+                                                 <th>Status</th>
+                                                 <th>Action</th>
+                                             </tr>
+                                         </thead>
+                                         <tbody id="prefix-manager-list">
+                                             <!-- Rendered by JavaScript -->
+                                         </tbody>
+                                     </table>
+                                 </div>
+                                 <div class="settings-note">
+                                     <i class="fas fa-info-circle"></i>
+                                     <span>Leave the prefix empty to generate plain numeric document numbers (e.g. <strong>1001</strong>). With a prefix (e.g. <strong>DC/INV/</strong>) numbers look like <strong>DC/INV/1001</strong>. Every module keeps its own independent sequence, and numbers from cancelled or deleted documents are never reused.</span>
+                                 </div>
+                             </div>
+                         </div>
+
+                         <!-- Template Manager Tab -->
+                         <div id="settings-tab-template" class="settings-tab-panel hidden">
+                             <div class="settings-section-card">
+                                 <h3><i class="fas fa-file-alt"></i> Template Manager</h3>
+                                 <p class="settings-help-text">Select and manage professional PDF templates for different document types. Each document type can have its own independent template design. Click <strong>Customize</strong> on any template to edit colours, fonts, borders, layout, header/footer and tables with a live preview — the preview is generated by the same code as the PDF, so what you see is exactly what will be printed. Save &amp; Apply uses your design for all new documents of that type; Save as Custom Template keeps it as your own template without changing any existing template.</p>
+                                 
+                                 <!-- Document Type Selector -->
+                                 <div class="template-doc-type-selector">
+                                     <label class="form-label"><i class="fas fa-list"></i> Document Type</label>
+                                     <select id="template-doc-type-select" onchange="loadTemplatesForDocType(this.value)">
+                                         <option value="sales_invoice">Sales Invoice</option>
+                                         <option value="purchase_invoice">Purchase Invoice</option>
+                                         <option value="quotation">Quotation</option>
+                                         <option value="sales_order">Sales Order</option>
+                                         <option value="purchase_order">Purchase Order</option>
+                                         <option value="expense_voucher">Expense Debit Voucher</option>
+                                         <option value="payment_receipt">Payment Receipt</option>
+                                         <option value="payment_voucher">Payment Voucher</option>
+                                         <option value="credit_note">Credit Note</option>
+                                         <option value="debit_note">Debit Note</option>
+                                     </select>
+                                 </div>
+
+                                 <!-- Template Cards Grid -->
+                                 <div class="template-cards-grid" id="template-cards-grid">
+                                     <!-- Template cards rendered by JavaScript -->
+                                 </div>
+
+                                 <!-- Selected Template Info -->
+                                 <div class="template-selected-info hidden" id="template-selected-info">
+                                     <div class="selected-template-badge">
+                                         <i class="fas fa-check-circle"></i>
+                                         <span>Selected: <strong id="selected-template-name"></strong></span>
+                                     </div>
+                                 </div>
+
+                                 <!-- Save Button -->
+                                 <div class="template-save-actions" style="margin-top: 1.5rem;">
+                                     <button type="button" class="btn-primary" id="template-save-btn" onclick="saveTemplateSettings()" style="display: none;">
+                                         <i class="fas fa-save"></i> Save Template Settings
+                                     </button>
+                                 </div>
+                             </div>
+                         </div>
+                      </div>
+
                      <!-- Users Module (Admin only) -->
                      <div id="users-view" class="module hidden">
                         <!-- Tab Navigation -->
@@ -772,7 +1405,10 @@
         </div>
     </div>
 
-    <!-- Hidden Invoice Template for PDF Generation -->
+    <!-- Off-screen staging area: PDF capture renders the exact Preview sheet here at 100% -->
+<div id="doc-pdf-stage" aria-hidden="true"></div>
+
+<!-- Hidden Invoice Template for PDF Generation -->
     <div id="invoice-template" class="hidden">
         <div class="gst-invoice-container">
             <div class="gst-invoice-title">Tax Invoice</div>
@@ -884,9 +1520,9 @@
                 </div>
             </div>
             
-            <div class="gst-terms-section" id="gst-terms-section">
+            <div class="gst-terms-section" id="gst-terms-section" style="display: none;">
                 <div class="gst-info-label">Terms and Conditions</div>
-                <div id="gst-company-terms" class="gst-info-val" style="white-space: pre-wrap;">1.Payment : After Delivery</div>
+                <div id="gst-company-terms" class="gst-info-val" style="white-space: pre-wrap;"></div>
             </div>
 
             <div class="gst-footer-section">
@@ -919,8 +1555,346 @@
         </div>
     </div>
 
+    <div id="expense-receipt-template" class="hidden">
+        <style>
+            #expense-receipt-template .exp-receipt-container { font-family: Inter, Arial, sans-serif; font-size: 12px; color: #111; max-width: 720px; margin: 0 auto; padding: 18px; line-height: 1.4; }
+            #expense-receipt-template .exp-receipt-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 14px; }
+            #expense-receipt-template .exp-company-name { font-size: 17px; font-weight: 800; letter-spacing: 1px; margin: 0 0 2px 0; }
+            #expense-receipt-template .exp-company-address { font-size: 11px; margin: 0 0 2px 0; color: #333; }
+            #expense-receipt-template .exp-company-contact { font-size: 10px; color: #555; margin: 0; }
+            #expense-receipt-template .exp-doc-title { font-size: 15px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; margin: 0 0 4px 0; }
+            #expense-receipt-template .exp-doc-meta div { font-size: 11px; margin: 0 0 2px 0; }
+            #expense-receipt-template .exp-receipt-body { margin-bottom: 14px; }
+            #expense-receipt-template .exp-details-grid { border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; background: #fafafa; }
+            #expense-receipt-template .exp-detail-row { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #eee; font-size: 11.5px; }
+            #expense-receipt-template .exp-detail-row:last-child { border-bottom: none; }
+            #expense-receipt-template .exp-label { color: #555; font-weight: 600; width: 150px; }
+            #expense-receipt-template .exp-total-row { font-weight: 700; font-size: 13px; color: #111; border-top: 2px solid #111; padding-top: 6px; margin-top: 4px; }
+            #expense-receipt-template .exp-attachment-section { margin-top: 10px; border: 1px solid #ddd; padding: 8px; background: #fbfbfb; }
+            #expense-receipt-template .exp-receipt-footer { margin-top: 14px; border-top: 1px solid #ccc; padding-top: 10px; font-size: 10.5px; color: #444; }
+            #expense-receipt-template .exp-terms { font-size: 10.5px; color: #555; margin-bottom: 10px; }
+            #expense-receipt-template .exp-signature { margin-top: 10px; }
+            #expense-receipt-template .exp-footer-note { font-size: 9px; color: #888; margin-top: 10px; text-align: center; }
+        </style>
+        <div class="exp-receipt-container">
+            <div class="exp-receipt-header">
+                <div class="exp-company">
+                    <div id="exp-receipt-company-name" class="exp-company-name">Company Name</div>
+                    <div id="exp-receipt-company-address" class="exp-company-address">Company Address</div>
+                    <div id="exp-receipt-company-contact" class="exp-company-contact"></div>
+                </div>
+                <div class="exp-receipt-title">
+                    <div class="exp-doc-title">Expense Receipt</div>
+                    <div class="exp-doc-meta">
+                        <div><strong>Receipt No:</strong> <span id="exp-receipt-no"></span></div>
+                        <div><strong>Date:</strong> <span id="exp-receipt-date"></span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="exp-receipt-body">
+                <div class="exp-details-grid">
+                    <div class="exp-detail-row"><span class="exp-label">Vendor / Payee:</span> <span id="exp-receipt-vendor"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Category:</span> <span id="exp-receipt-category"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Reference #:</span> <span id="exp-receipt-ref"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Employee:</span> <span id="exp-receipt-employee"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Payment Mode:</span> <span id="exp-receipt-payment"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Advance Given:</span> <span id="exp-receipt-advance"></span></div>
+                    <div class="exp-detail-row"><span class="exp-label">Description:</span> <span id="exp-receipt-desc"></span></div>
+                    <div class="exp-detail-row exp-total-row"><span class="exp-label">Total Amount:</span> <span id="exp-receipt-amount"></span></div>
+                </div>
+                <div class="exp-attachment-section" id="exp-receipt-attachment-section" style="display:none;">
+                    <div class="exp-label">Attached Receipt:</div>
+                    <img id="exp-receipt-attachment-img" src="" alt="Attached Receipt" style="max-width: 100%; border: 1px solid #ddd; margin-top: 6px;">
+                </div>
+            </div>
+
+            <div class="exp-receipt-footer">
+                <div id="exp-receipt-terms" class="exp-terms"></div>
+                <div class="exp-signature">
+                    <div style="font-size:11px;color:#666;">Received By: ____________________</div>
+                    <div style="font-size:11px;color:#666; margin-top:4px;">Authorized Signatory: ____________________</div>
+                </div>
+                <div class="exp-footer-note">Computer generated expense receipt.</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="expense-debit-voucher-template" class="hidden">
+        <style>
+            #expense-debit-voucher-template .dv-outer {
+                width: 210mm; min-height: 297mm; background: #f5f5dc; /* cream */
+                border: 4px solid #555; border-radius: 14px;
+                padding: 16mm 14mm 14mm 14mm; box-sizing: border-box;
+                font-family: 'Georgia', 'Times New Roman', serif; color: #111;
+            }
+            #expense-debit-voucher-template .dv-header-company {
+                text-align: center; margin-bottom: 6mm;
+            }
+            #expense-debit-voucher-template .dv-company-name {
+                font-size: 22px; font-weight: 700; color: #1a3a5c; /* navy serif */
+                letter-spacing: 1px; margin: 0 0 1mm 0; text-transform: uppercase;
+            }
+            #expense-debit-voucher-template .dv-company-addr {
+                font-size: 11px; margin: 0.5mm 0; color: #222; line-height: 1.4;
+            }
+            #expense-debit-voucher-template .dv-company-contact {
+                font-size: 10px; margin: 0.5mm 0; color: #333;
+            }
+            #expense-debit-voucher-template .dv-title-bar {
+                text-align: center; margin: 8mm 0 6mm 0;
+                position: relative;
+            }
+            #expense-debit-voucher-template .dv-title {
+                display: inline-block; font-size: 20px; font-weight: 700;
+                color: #1a3a5c; text-transform: uppercase; letter-spacing: 2px;
+                border-bottom: 2px solid #1a3a5c; padding-bottom: 2px;
+            }
+            #expense-debit-voucher-template .dv-meta-row {
+                display: flex; justify-content: space-between; margin-bottom: 6mm;
+                font-size: 11px; border-bottom: 1px solid #555; padding-bottom: 2mm;
+            }
+            #expense-debit-voucher-template .dv-meta-label {
+                font-weight: 700; color: #1a3a5c;
+            }
+            #expense-debit-voucher-template .dv-date-right {
+                text-align: right;
+            }
+            #expense-debit-voucher-template .dv-lines {
+                border-top: 1px solid #555; border-bottom: 1px solid #555;
+                padding: 2mm 0; margin-bottom: 5mm; font-size: 11px;
+            }
+            #expense-debit-voucher-template .dv-line-row {
+                display: flex; justify-content: space-between; margin: 1.5mm 0;
+            }
+            #expense-debit-voucher-template .dv-lab {
+                width: 40%; font-weight: 700; color: #1a3a5c;
+            }
+            #expense-debit-voucher-template .dv-val {
+                width: 56%; border-bottom: 1px solid #999; padding-bottom: 0.5mm;
+            }
+            #expense-debit-voucher-table {
+                width: 100%; border-collapse: collapse; margin-bottom: 5mm; font-size: 11px;
+            }
+            #expense-debit-voucher-table th {
+                background: #e0e0a8; border: 1px solid #555; padding: 2mm 1mm;
+                text-align: left; font-weight: 700; color: #1a3a5c;
+            }
+            #expense-debit-voucher-table td {
+                border: 1px solid #555; padding: 2mm 1mm; height: 8mm;
+                vertical-align: top;
+            }
+            #expense-debit-voucher-table .dv-particulars-col { width: 76%; }
+            #expense-debit-voucher-table .dv-amount-col { width: 24%; }
+            #expense-debit-voucher-table .dv-amt-inner {
+                display: flex;
+            }
+            #expense-debit-voucher-table .dv-amt-rs {
+                flex: 1 1 62%; text-align: right; padding-right: 2mm;
+            }
+            #expense-debit-voucher-table .dv-amt-ps {
+                flex: 0 0 38%; text-align: center;
+            }
+            #expense-debit-voucher-table .dv-amt-rs, #expense-debit-voucher-table .dv-amt-ps {
+                border-bottom: 1px solid #555; padding-bottom: 0.5mm;
+            }
+            #expense-debit-voucher-table .dv-amt-label {
+                display: flex; font-size: 9px; color: #444; margin-top: 0.5mm;
+            }
+            #expense-debit-voucher-table .dv-amt-rs-lab { flex: 1 1 62%; text-align: right; padding-right: 2mm; }
+            #expense-debit-voucher-table .dv-amt-ps-lab { flex: 0 0 38%; text-align: center; }
+            #expense-debit-voucher-table td.dv-amount-col { vertical-align: middle; }
+            #expense-debit-voucher-template .dv-total-row {
+                width: 100%; border-collapse: collapse; margin-bottom: 5mm; font-size: 11px;
+            }
+            #expense-debit-voucher-template .dv-total-row td {
+                border: 1px solid #555; padding: 2mm 1mm;
+            }
+            #expense-debit-voucher-template .dv-total-label {
+                font-weight: 700; color: #1a3a5c; text-align: right;
+            }
+            #expense-debit-voucher-template .dv-total-amt {
+                font-weight: 700; text-align: center;
+            }
+            #expense-debit-voucher-template .dv-words {
+                font-size: 11px; margin-bottom: 5mm; padding: 2mm 0;
+                border-top: 1px solid #555; border-bottom: 1px solid #555;
+            }
+            #expense-debit-voucher-template .dv-words-label {
+                font-weight: 700; color: #1a3a5c;
+            }
+            #expense-debit-voucher-template .dv-signatures {
+                display: flex; justify-content: space-between; margin-top: 8mm; font-size: 11px;
+            }
+            #expense-debit-voucher-template .dv-sig-col {
+                width: 30%; text-align: center;
+            }
+            #expense-debit-voucher-template .dv-sig-line {
+                border-bottom: 1px solid #111; width: 60%; margin: 0 auto 1mm auto; padding-bottom: 0.5mm;
+            }
+            #expense-debit-voucher-template .dv-sig-role {
+                font-weight: 700; color: #1a3a5c; font-size: 10px;
+            }
+            #expense-debit-voucher-template .dv-sig-name {
+                font-size: 9.5px; color: #444;
+            }
+        </style>
+        <div class="dv-outer">
+            <div class="dv-header-company">
+                <div class="dv-company-left">
+                    <img id="dv-company-logo-img" class="dv-company-logo" alt="" style="display:none;">
+                    <div id="dv-company-name" class="dv-company-name">DIGITAL CONSORTIUM</div>
+                </div>
+                <div class="dv-company-right">
+                    <div id="dv-company-legal-name" class="dv-company-addr" style="display:none;"></div>
+                    <div id="dv-company-address" class="dv-company-addr">Company Address Line 1<br>Company Address Line 2, City</div>
+                    <div id="dv-company-contact" class="dv-company-contact">Phone: 000-000-0000 &nbsp;|&nbsp; Email: info@company.com</div>
+                    <div id="dv-company-gstin" class="dv-company-contact" style="display:none;"></div>
+                </div>
+            </div>
+
+            <div class="dv-title-bar">
+                <div class="dv-title">Debit Voucher</div>
+            </div>
+
+            <div class="dv-meta-row">
+                <div><span class="dv-meta-label">Voucher No:</span> <span id="dv-voucher-no"></span></div>
+                <div class="dv-date-right"><span class="dv-meta-label">Date:</span> <span id="dv-date"></span></div>
+            </div>
+
+            <div class="dv-lines">
+                <div class="dv-line-row" id="dv-account-row">
+                    <span class="dv-lab">Advance Amount</span>
+                    <span class="dv-val" id="dv-account"></span>
+                </div>
+                <div class="dv-line-row">
+                    <span class="dv-lab">Paid To</span>
+                    <span class="dv-val" id="dv-paid-to"></span>
+                </div>
+            </div>
+
+            <table id="expense-debit-voucher-table">
+                <thead>
+                    <tr>
+                        <th class="dv-particulars-col">PARTICULARS</th>
+                        <th class="dv-amount-col">AMOUNT</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="dv-particulars-col" id="dv-particulars"></td>
+                        <td class="dv-amount-col">
+                            <div class="dv-amt-inner">
+                                <span class="dv-amt-rs" id="dv-amount-rs"></span>
+                                <span class="dv-amt-ps" id="dv-amount-ps"></span>
+                            </div>
+                            <div class="dv-amt-label"><span class="dv-amt-rs-lab">Rs.</span><span class="dv-amt-ps-lab">Ps.</span></div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <table class="dv-total-row">
+                <tr>
+                    <td class="dv-total-label">Total:</td>
+                    <td class="dv-total-amt" id="dv-total-amt"></td>
+                </tr>
+            </table>
+
+            <div class="dv-words">
+                <span class="dv-words-label">Rupees in Words:</span>
+                <span id="dv-words"></span>
+            </div>
+
+            <div class="dv-signatures">
+                <div class="dv-sig-col dv-sig-cashier-col">
+                    <div class="dv-sig-line"></div>
+                    <div class="dv-sig-role">Cashier</div>
+                    <div class="dv-sig-name" id="dv-sig-cashier"></div>
+                </div>
+                <div class="dv-sig-col dv-sig-approved-col">
+                    <div class="dv-sig-line"></div>
+                    <div class="dv-sig-role">Approved</div>
+                    <div class="dv-sig-name" id="dv-sig-approved"></div>
+                </div>
+                <div class="dv-sig-col dv-sig-receiver-col">
+                    <div class="dv-sig-line"></div>
+                    <div class="dv-sig-role">Receiver's Signature</div>
+                    <div class="dv-sig-name" id="dv-sig-receiver"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="expense-debit-voucher-preview" class="hidden">
+        <style>
+            #expense-debit-voucher-preview {
+                position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,0.55);
+                display: flex; align-items: center; justify-content: center; padding: 20px;
+            }
+            #expense-debit-voucher-preview .dv-preview-box {
+                background: #fff; border-radius: 10px; width: 95vw; max-width: 1200px;
+                max-height: 95vh; display: flex; flex-direction: column; overflow: hidden;
+                box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+            }
+            #expense-debit-voucher-preview .dv-preview-header {
+                background: #1a3a5c; color: #fff; padding: 12px 20px;
+                display: flex; justify-content: space-between; align-items: center;
+            }
+            #expense-debit-voucher-preview .dv-preview-header h3 { margin: 0; font-size: 16px; }
+            #expense-debit-voucher-preview .dv-preview-actions {
+                display: flex; gap: 8px;
+            }
+            #expense-debit-voucher-preview .dv-preview-actions button {
+                background: #fff; color: #1a3a5c; border: none; padding: 8px 16px;
+                border-radius: 4px; cursor: pointer; font-weight: 700; font-size: 13px;
+            }
+            #expense-debit-voucher-preview .dv-preview-actions button:hover { background: #f0f0f0; }
+            #expense-debit-voucher-preview .dv-preview-actions button.dv-btn-print { background: #1a3a5c; color: #fff; }
+            #expense-debit-voucher-preview .dv-preview-actions button.dv-btn-print:hover { background: #2c5282; }
+            #expense-debit-voucher-preview .dv-preview-body {
+                padding: 20px; overflow-y: auto; background: #fafafa;
+            }
+            #expense-debit-voucher-preview .dv-preview-inner {
+                width: 210mm; margin: 0 auto; background: #f5f5dc;
+                border: 4px solid #555; border-radius: 14px;
+                padding: 16mm 14mm 14mm 14mm; box-sizing: border-box;
+                font-family: 'Georgia', 'Times New Roman', serif; color: #111;
+            }
+        </style>
+        <div class="dv-preview-box">
+            <div class="dv-preview-header">
+                <h3>Expense Debit Voucher - Preview</h3>
+                <div class="dv-preview-actions">
+                    <button type="button" class="dv-btn-close" onclick="closeDebitVoucherPreview()">Close</button>
+                    <button type="button" class="dv-btn-print" onclick="printDebitVoucher()">Print Voucher</button>
+                    <button type="button" class="dv-btn-download" onclick="downloadDebitVoucherPDF()">Download PDF</button>
+                </div>
+            </div>
+            <div class="dv-preview-body">
+                <div id="dv-preview-content" class="dv-preview-inner"></div>
+            </div>
+        </div>
+    </div>
+
     <script src="config.js?v=2.1"></script>
     <script src="modern-dropdown.js?v=1.1"></script>
-    <script src="app.js?v=3.3"></script>
+    <script src="branched-menu.js"></script>
+    <script src="app.js?v=4.10-leadfix3"></script>
+    <script>
+        // "Download App" (PWA install): register the service worker and keep
+        // the browser's install prompt ready for the Download App button.
+        window.__pwaInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            window.__pwaInstallPrompt = e;
+        });
+        window.addEventListener('appinstalled', () => { window.__pwaInstallPrompt = null; });
+        if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js').catch(() => {});
+            });
+        }
+    </script>
 </body>
 </html>
